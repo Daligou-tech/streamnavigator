@@ -138,3 +138,11 @@ for (const [name, body] of [
     assert.equal(dbTouched, false);
   });
 }
+
+test('the scorecard pages can ask whether a report can be bought', async () => {
+  const availability = require('../api/report-availability');
+  set('badKey');
+  assert.equal((await call(availability, {})).body.available, false);
+  set('up');
+  assert.equal((await call(availability, {})).body.available, true);
+});

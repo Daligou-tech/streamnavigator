@@ -416,6 +416,19 @@ function goToStatusPage(submission, email) {
   window.location.href = '/navigator-status';
 }
 
+// For the free-scorecard pages, which sell a submission that already exists and
+// so never pass the check in api/navigator-intake.js. Only a clear "no" blocks
+// the sale; a check that cannot be reached must not.
+async function reportsAvailable() {
+  try {
+    const resp = await fetch('/api/report-availability', { signal: AbortSignal.timeout(8000) });
+    const data = await resp.json();
+    return data.available !== false;
+  } catch (err) {
+    return true;
+  }
+}
+
 function goToStripe(paymentLinkUrl, submission, email) {
   // Store the email too. The status page offers to send a PDF and used to show
   // an empty box, forcing the customer to retype an address they had already

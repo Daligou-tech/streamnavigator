@@ -194,6 +194,7 @@ footer{border-top:1px solid var(--rule);padding:26px 0;margin-top:40px;font-size
       <h3 style="margin-bottom:14px">What the full report adds</h3>
       <ul id="r-locked"></ul>
       <a class="btn" id="buy-btn" href="https://buy.stripe.com/cNi00jaos92s60cfskabK0d">Get the full report — $79</a>
+      <p id="buy-error" role="alert" style="display:none;margin:14px 0 0">Reports are temporarily unavailable. You have not been charged. Please try again later.</p>
       <p class="muted" style="margin:14px 0 0">Your documents are already uploaded. Nothing to attach again.</p>
     </div>
 
@@ -449,8 +450,11 @@ footer{border-top:1px solid var(--rule);padding:26px 0;margin-top:40px;font-size
       var li = document.createElement('li'); li.textContent = t; cl.appendChild(li);
     });
 
-    document.getElementById('buy-btn').addEventListener('click', function(e){
+    document.getElementById('buy-btn').addEventListener('click', async function(e){
       e.preventDefault();
+      var available = await reportsAvailable();
+      document.getElementById('buy-error').style.display = available ? 'none' : 'block';
+      if (!available) return;
       // Converts THIS submission, so the documents already uploaded are the
       // ones the paid report reads. The Stripe webhook flips this row to
       // 'paid' and api/hoa-job.js picks it up within a minute.
