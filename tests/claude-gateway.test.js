@@ -84,6 +84,46 @@ test('the SDK the HOA engine uses streams through the gateway', async () => {
   assert.equal(JSON.parse(got[1].body).model, 'anthropic/claude-opus-5');
 });
 
+test('a request with citations waits for the whole answer, because a streamed one loses them', async () => {
+  const http = require('node:http');
+  const cited = [{ type: 'text', text: 'x', citations: [{ type: 'page_location', cited_text: 'y', start_page_number: 1 }] }];
+  const seen = [];
+  const server = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => { raw += c; }).on('end', () => {
+      seen.push(JSON.parse(raw));
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ type: 'message', role: 'assistant', content: cited, stop_reason: 'end_turn', usage: {} }));
+    });
+  });
+  await new Promise((r) => { server.listen(0, r); });
+  const realFetch = global.fetch;
+  let dispatcher;
+  // Node's own fetch, only pointed at the local server, so the dispatcher is really used.
+  global.fetch = (_, i) => { dispatcher = i.dispatcher; return realFetch(`http://127.0.0.1:${server.address().port}/`, i); };
+  try {
+    const client = new Anthropic({ apiKey: 'old-key', fetch: claude.claudeFetch });
+    const request = { model: 'claude-opus-5', max_tokens: 64000, messages: [{ role: 'user', content: [
+      { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'JVBERg==' }, citations: { enabled: true } }] }] };
+    const message = await claude.finalMessage(client, request);
+    assert.deepEqual(message.content, cited);
+    assert.ok(!seen[0].stream);
+    assert.ok(dispatcher);
+  } finally {
+    global.fetch = realFetch;
+    if (dispatcher) await dispatcher.close();
+    server.close();
+  }
+});
+
+test('without citations, or straight to Anthropic, it streams as before', async () => {
+  const client = { messages: { stream: () => ({ finalMessage: async () => 'streamed' }) } };
+  const ask = (content) => claude.finalMessage(client, { messages: [{ role: 'user', content }] });
+  assert.equal(await ask('no documents'), 'streamed');
+  delete process.env.CLAUDE_VIA;
+  assert.equal(await ask([{ type: 'document', citations: { enabled: true } }]), 'streamed');
+});
+
 test('documents go inside the request, because the gateway has no file store', async () => {
   const file = { buffer: Buffer.from('%PDF'), mediaType: 'application/pdf', toUpload: async () => 'f' };
   const client = { files: { upload: async () => ({ id: 'file_1' }) } };

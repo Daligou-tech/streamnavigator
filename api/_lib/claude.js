@@ -55,4 +55,21 @@ async function documentSource(client, { buffer, mediaType, toUpload }) {
   return { source: { type: 'file', file_id: uploaded.id }, fileId: uploaded.id };
 }
 
-module.exports = { claudeFetch, documentSource, viaGateway, _setGetToken };
+// Runs one SDK request and returns the finished message.
+//
+// The gateway leaves citations out of a streamed answer but includes them in a
+// whole one (tested 2026-12-26), and the HOA report is built on them. So there,
+// a request with citations on waits for the whole answer. Node gives up on a
+// response that has sent nothing for five minutes, hence the dispatcher.
+let patient;
+async function finalMessage(client, request) {
+  const cites = request.messages.some((m) => Array.isArray(m.content)
+    && m.content.some((b) => b.citations && b.citations.enabled));
+  if (!viaGateway() || !cites) return client.messages.stream(request).finalMessage();
+  patient = patient || new (require('undici').Agent)({ headersTimeout: 0, bodyTimeout: 0 });
+  // Just inside the 800 seconds an HOA function may run. Not retried, because
+  // an answer lost on the way back has already been charged for.
+  return client.messages.create(request, { timeout: 780 * 1000, maxRetries: 0, fetchOptions: { dispatcher: patient } });
+}
+
+module.exports = { claudeFetch, documentSource, finalMessage, viaGateway, _setGetToken };
