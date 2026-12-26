@@ -69,7 +69,9 @@ jobs:
   render:
     needs: plan
     if: needs.plan.outputs.any == 'true'
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: that moved to 26.04, which the Playwright version
+    # pinned below cannot install Chromium on.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
