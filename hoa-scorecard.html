@@ -5,7 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Free HOA Reserve Health Check — StreamNavigator AI</title>
 <meta name="description" content="Upload your HOA's reserve study and budget and get a free reserve health check in minutes — percent funded, the funding gap, and the biggest bill ahead. No payment, no card." />
-<link rel="canonical" href="https://streamnavigator.ai/hoa-scorecard" />
+<link rel="canonical" href="https://www.streamnavigator.ai/hoa-scorecard" />
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.streamnavigator.ai/hoa-scorecard">
+<meta property="og:title" content="Free HOA reserve health check">
+<meta property="og:description" content="Upload the reserve study and budget. See how well funded the reserves are. No payment, no card.">
+<meta property="og:image" content="https://www.streamnavigator.ai/share-hoa.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"></noscript>
@@ -148,7 +156,7 @@ footer{border-top:1px solid var(--rule);padding:26px 0;margin-top:40px;font-size
 
       <div class="slot" style="margin-bottom:18px">
         <label>Email <span class="muted">(optional)</span></label>
-        <div class="why">So we can reach you about this check. Leave it blank and the check still runs.</div>
+        <div class="why">Only so we can send you a private link back to your result. Leave it blank and the check still runs.</div>
         <input type="email" id="in-email" placeholder="you@example.com">
       </div>
 
@@ -164,6 +172,7 @@ footer{border-top:1px solid var(--rule);padding:26px 0;margin-top:40px;font-size
     <div class="panel">
       <div class="eyebrow">Free reserve health check</div>
       <h2 id="r-headline"></h2>
+      <p class="muted" id="r-emailed" hidden>We have emailed you a private link back to this result, so you can close this page. Nothing has been charged.</p>
 
       <div class="figwrap" style="margin-top:22px">
         <div class="fig mono" id="r-pct">—</div>
@@ -190,7 +199,8 @@ footer{border-top:1px solid var(--rule);padding:26px 0;margin-top:40px;font-size
       <ul id="r-open-list"></ul>
     </div>
 
-    <div class="locked" style="margin-bottom:20px">
+    <p class="panel" id="r-no-sale" hidden></p>
+    <div class="locked" id="r-offer" style="margin-bottom:20px">
       <h3 style="margin-bottom:14px">What the full report adds</h3>
       <ul id="r-locked"></ul>
       <a class="btn" id="buy-btn" href="https://buy.stripe.com/cNi00jaos92s60cfskabK0d">Get the full report — $79</a>
@@ -318,6 +328,7 @@ footer{border-top:1px solid var(--rule);padding:26px 0;margin-top:40px;font-size
       if (resp.status === 503 && window.trackFunnel) window.trackFunnel('check_unavailable');
       if (!resp.ok || !data.ok) throw new Error(data.error || 'The free check could not be completed.');
 
+      if (window.trackFunnel) window.trackFunnel('check_completed');
       render(data);
     } catch (err) {
       fail(err.message || 'Something went wrong — please try again.');
@@ -337,11 +348,22 @@ footer{border-top:1px solid var(--rule);padding:26px 0;margin-top:40px;font-size
   }
 
   function render(data){
-    if (window.trackFunnel) window.trackFunnel('check_completed');
     var s = data.scorecard || {};
     document.getElementById('form-view').classList.add('hidden');
     document.getElementById('result-view').classList.remove('hidden');
     window.scrollTo(0,0);
+    document.getElementById('r-emailed').hidden = !data.resume_link_emailed;
+
+    // Only a reopened result carries these: do not sell a report twice, or
+    // one we no longer hold the documents for.
+    var noSale = data.already_paid ? 'You have already bought the full report for this HOA.'
+      : data.documents_available === false ? 'We have deleted the documents behind this check, as our privacy policy promises. To buy the full report, run the free check again.'
+      : '';
+    if (noSale) {
+      document.getElementById('r-offer').classList.add('hidden');
+      document.getElementById('r-no-sale').textContent = noSale;
+      document.getElementById('r-no-sale').hidden = false;
+    }
 
     document.getElementById('r-headline').textContent = s.headline || 'Your reserve health check';
     document.getElementById('r-pct').textContent = s.percent_funded || '—';
@@ -461,6 +483,30 @@ footer{border-top:1px solid var(--rule);padding:26px 0;margin-top:40px;font-size
       goToStripe(this.getAttribute('href'),
         { id: data.id, token: data.token, product: 'hoa' },
         document.getElementById('in-email').value.trim() || null);
+    });
+  }
+
+  // Arrived on the link we emailed. The token leaves the address bar first,
+  // so it is not left in history or caught in a screenshot.
+  var qs = new URLSearchParams(location.search);
+  if (qs.get('id') && qs.get('t')) {
+    history.replaceState(null, '', '/hoa-scorecard');
+    var runBtn = document.getElementById('run-btn');
+    var runText = runBtn.textContent;
+    runBtn.disabled = true;
+    runBtn.textContent = 'Reopening your result…';
+    fetch('/api/hoa-scorecard-resume', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: qs.get('id'), token: qs.get('t') })
+    }).then(function(r){ return r.json(); }).then(function(data){
+      if (!data.ok) throw new Error(data.error);
+      render(data);
+    }).catch(function(err){
+      var box = document.getElementById('form-err');
+      box.textContent = err.message || 'We could not reopen your result. Please try the link again.';
+      box.style.display = 'block';
+      runBtn.disabled = false;
+      runBtn.textContent = runText;
     });
   }
 })();

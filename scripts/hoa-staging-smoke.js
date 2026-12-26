@@ -81,8 +81,8 @@ function makePdf(lines) {
   });
 }
 
-async function uploadOne(name, buffer) {
-  const signed = await fetch(`${BASE}/api/navigator-upload-url`, {
+async function uploadOne(name, buffer, base = BASE) {
+  const signed = await fetch(`${base}/api/navigator-upload-url`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
@@ -106,7 +106,7 @@ async function uploadOne(name, buffer) {
   return signed.path;
 }
 
-(async () => {
+async function main() {
   console.log(`Base: ${BASE}`);
   const uploadedPaths = [];
   for (const d of DOCS) {
@@ -128,7 +128,15 @@ async function uploadOne(name, buffer) {
 
   console.log(`\nsubmission_id: ${intake.id}`);
   console.log('Set status to paid and the cron will advance one stage per minute.');
-})().catch((err) => {
-  console.error('FAILED:', err.message);
-  process.exit(1);
-});
+}
+
+if (require.main === module) {
+  main().catch((err) => {
+    console.error('FAILED:', err.message);
+    process.exit(1);
+  });
+}
+
+// Shared with scripts/quality-check.js, which runs the free check on the same
+// two documents every week.
+module.exports = { DOCS, makePdf, uploadOne };

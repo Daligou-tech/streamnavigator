@@ -681,21 +681,23 @@ module.exports = async (req, res) => {
     cd_charge_lines: cdChargeCount,
   };
 
+  const formData = {
+    stage: 'scorecard',
+    ip_hash: ipHash,
+    referral_code: referralCode,
+    extraction,
+    scorecard,
+    documents: classified,
+    tier,
+    loan_estimates: loanEstimates,
+    contract_terms: contractTerms,
+    answers,
+  };
+
   await admin
     .from('navigator_submissions')
     .update({
-      form_data: {
-        stage: 'scorecard',
-        ip_hash: ipHash,
-        referral_code: referralCode,
-        extraction,
-        scorecard,
-        documents: classified,
-        tier,
-        loan_estimates: loanEstimates,
-        contract_terms: contractTerms,
-        answers,
-      },
+      form_data: formData,
       updated_at: new Date().toISOString(),
     })
     .eq('id', submission.id);
@@ -711,7 +713,7 @@ module.exports = async (req, res) => {
     id: submission.id,
     access_token: submission.access_token,
     email,
-    form_data: { stage: 'scorecard' },
+    form_data: formData,
   }).catch((err) => console.error('[closing-scorecard] resume link email failed:', err.message));
 
   res.status(200).json({

@@ -64,6 +64,7 @@ const Anthropic = AnthropicSDK.default || AnthropicSDK;
 const { toFile } = AnthropicSDK;
 const { getSupabaseAdmin } = require('./supabaseAdmin');
 const { sendFailureAlert } = require('./alerts');
+const { emptyUsage, addUsage } = require('./model-cost');
 
 // Opus 5 rather than the Sonnet 5 the shared engine uses. On a $79 report
 // backing a six-figure purchase decision the model-cost delta is roughly a
@@ -818,23 +819,21 @@ function scoreRisk(report) {
 
   // --- could anything be computed at all? ----------------------------------
   //
-  // A package with no reserve study and no budget establishes none of the above.
-  // Publishing "Low" on that basis would be the worst outcome available — a
-  // clean score earned by an absence of documents. Fall back to the model's own
-  // read, and say so.
-  const decidable = pf !== null
-    || typeof sig.special_assessment_announced === 'boolean'
-    || typeof sig.association_borrowing === 'boolean'
-    || typeof sig.material_litigation === 'boolean';
-
-  if (!decidable) {
-    const fallback = RISK_LEVELS.includes(report.risk_score) ? report.risk_score : 'Cannot assess';
+  // The schema makes every governance signal a boolean, so `false` can mean
+  // "ruled out" or only "not mentioned in what was uploaded". A buyer who sends
+  // just the bylaws gets all three as false. So without percent funded and
+  // without a rule that fired, there is no computed score, and "Low" is not
+  // accepted from the model either: it would be a clean score earned by an
+  // absence of documents.
+  if (pf === null && !reasons.length) {
+    const stated = RISK_LEVELS.includes(report.risk_score) && report.risk_score !== 'Low';
     return {
-      score: fallback,
+      score: stated ? report.risk_score : 'Cannot assess',
       computed: false,
       basis: 'The documents provided do not establish the reserve position or the governance signals '
-        + 'this score is normally computed from, so this is an analytical read rather than a computed '
-        + 'score. The documents worth requesting are listed below.',
+        + 'this score is normally computed from, so '
+        + (stated ? 'this is an analytical read rather than a computed score. ' : 'no score is given. ')
+        + 'The documents worth requesting are listed below.',
     };
   }
 
@@ -844,7 +843,7 @@ function scoreRisk(report) {
     // came for, and the report should say so plainly rather than sounding
     // like it found nothing to say.
     const parts = ['No risk signal fired'];
-    if (pf !== null) parts.push(`reserves are ${pf.toFixed(0)}% funded`);
+    parts.push(`reserves are ${pf.toFixed(0)}% funded`);
     if (contributed !== null && recommended !== null && contributed >= recommended) {
       parts.push("the budget funds the reserve study's own recommendation in full");
     }
@@ -872,9 +871,9 @@ function applyComputedRiskScore(report) {
 
   // headline_tag normally repeats the score. Two places holding the same
   // quantity is how a report contradicts itself on screen.
-  if (computed && typeof report.headline_tag === 'string'
+  if ((computed || stated !== score) && typeof report.headline_tag === 'string'
       && RISK_LEVELS.some((l) => report.headline_tag.includes(l))) {
-    report.headline_tag = `${score} risk`;
+    report.headline_tag = RISK_LEVELS.includes(score) ? `${score} risk` : score;
   }
 
   return { stated, score, diverged: computed && stated !== score };
@@ -1020,6 +1019,7 @@ function attachCitations(report, evidence) {
 // that earns its cost on the full analysis is not needed there.
 async function runToCompletion(client, { system, messages, tools, maxTokens, expectToolName, effort }) {
   const working = messages.slice();
+  let usage = emptyUsage(HOA_MODEL);
 
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     const request = {
@@ -1040,6 +1040,7 @@ async function runToCompletion(client, { system, messages, tools, maxTokens, exp
     }
 
     const response = await client.messages.stream(request).finalMessage();
+    usage = addUsage(usage, response.usage);
 
     if (response.stop_reason === 'refusal') {
       const detail = response.stop_details ? ` (${response.stop_details.category})` : '';
@@ -1050,7 +1051,7 @@ async function runToCompletion(client, { system, messages, tools, maxTokens, exp
       const toolUse = response.content.find(
         (b) => b.type === 'tool_use' && b.name === expectToolName,
       );
-      if (toolUse) return { toolInput: toolUse.input, response };
+      if (toolUse) return { toolInput: toolUse.input, response, usage };
     }
 
     if (response.stop_reason === 'pause_turn') {
@@ -1058,7 +1059,7 @@ async function runToCompletion(client, { system, messages, tools, maxTokens, exp
       continue;
     }
 
-    if (!expectToolName) return { response };
+    if (!expectToolName) return { response, usage };
 
     // Ended its turn without producing the report. Ask once, explicitly.
     working.push({ role: 'assistant', content: response.content });
@@ -1251,7 +1252,7 @@ async function analyseOneDocument(client, admin, { path, title, context, index, 
         : 'This upload is an image, not a PDF, so it cannot produce page citations — say so if anything here matters.',
     ].filter(Boolean).join('\n');
 
-    const { response } = await runToCompletion(client, {
+    const { response, usage } = await runToCompletion(client, {
       system: EVIDENCE_SYSTEM,
       maxTokens: MAX_TOKENS_EVIDENCE,
       tools: [{ type: 'code_execution_20260521', name: 'code_execution' }],
@@ -1261,7 +1262,7 @@ async function analyseOneDocument(client, admin, { path, title, context, index, 
     const narrative = textOf(response.content);
     if (!narrative) throw new Error(`Reading ${title} produced no analysis text.`);
 
-    return { title, narrative, evidence: harvestCitations(response.content) };
+    return { title, narrative, evidence: harvestCitations(response.content), usage };
   } finally {
     // The buyer's documents have no reason to sit in the org's file store
     // once this pass has read them.
@@ -1292,7 +1293,7 @@ async function runSynthesis(client, job) {
     .map((p, i) => `--- DOCUMENT ${i + 1}: ${p.title} ---\n\n${p.narrative}`)
     .join('\n\n');
 
-  const { toolInput } = await runToCompletion(client, {
+  const { toolInput, usage } = await runToCompletion(client, {
     system: REPORT_SYSTEM,
     maxTokens: MAX_TOKENS_EVIDENCE,
     tools: [
@@ -1342,7 +1343,7 @@ async function runSynthesis(client, job) {
   report.generated_at = new Date().toISOString();
   report.disclaimer = 'This is an analysis of the documents provided, not legal, financial, or investment advice, and not a substitute for review by an attorney, accountant, or licensed inspector. Dollar figures are estimates unless quoted directly from a document. Verify anything you intend to rely on before waiving a contingency.';
 
-  return { report, droppedCitationRefs, unverifiedPinpoints, scoring, derived, citationOrder, problems, caveats };
+  return { report, droppedCitationRefs, unverifiedPinpoints, scoring, derived, citationOrder, problems, caveats, usage };
 }
 
 // Advances one submission by exactly one stage, then returns. This is the unit
@@ -1406,7 +1407,7 @@ async function advanceHoaJob(submissionId) {
 
     const {
       report, droppedCitationRefs, unverifiedPinpoints, scoring,
-      derived, citationOrder, problems,
+      derived, citationOrder, problems, usage,
     } = await runSynthesis(client, job);
 
     await admin.from('navigator_reports').insert({
@@ -1421,6 +1422,12 @@ async function advanceHoaJob(submissionId) {
       .update({
         status: 'complete',
         job_state: null,
+        // Kept on the submission, not in the report, which goes to the customer.
+        form_data: Object.assign({}, submission.form_data, {
+          model_usage: Object.assign({}, (submission.form_data || {}).model_usage, {
+            report: job.parts.map((p) => p.usage).concat(usage).filter(Boolean),
+          }),
+        }),
         job_running_since: null,
         error: null,
         updated_at: new Date().toISOString(),
