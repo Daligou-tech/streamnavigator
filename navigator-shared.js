@@ -380,6 +380,7 @@ async function submitNavigatorIntake({ product, email, formData, files, onProgre
     body: JSON.stringify({ product, email, formData: intakeFormData, files: encoded, uploadedPaths, entitlement }),
   });
   const data = await resp.json();
+  if (resp.status === 503 && window.trackFunnel) window.trackFunnel('check_unavailable');
   if (!resp.ok || !data.ok) throw new Error(data.error || 'Something went wrong saving your submission.');
   return data; // { id, token, covered?, runsLeft?, expiresAt? }
 }
@@ -427,6 +428,7 @@ function goToStripe(paymentLinkUrl, submission, email) {
     return;
   }
   const url = new URL(paymentLinkUrl);
+  if (window.trackFunnel) window.trackFunnel('checkout', submission.id);
   url.searchParams.set('client_reference_id', submission.id);
   if (email) url.searchParams.set('prefilled_email', email);
   window.location.href = url.toString();

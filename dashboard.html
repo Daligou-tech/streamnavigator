@@ -466,6 +466,7 @@
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
 <link rel="shortcut icon" href="/favicon.ico">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<script src="/navigator-funnel.js" defer></script>
 </head>
 <body>
 
@@ -1415,6 +1416,7 @@
         url.searchParams.set('client_reference_id', user.id);
         if (user.email) url.searchParams.set('prefilled_email', user.email);
         a.href = url.toString();
+        a.addEventListener('click', () => { if (window.trackFunnel) window.trackFunnel('checkout'); });
       } catch (err) { /* leave link as-is if anything's malformed */ }
     });
   }

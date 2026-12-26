@@ -346,6 +346,7 @@ footer{padding:42px 0 56px;font-size:.87rem;color:var(--ink-soft)}
 .sc-sub, .scorecard-note{ font-size:.95rem; }
 .scorecard-rows li, .sc-list li{ font-size:1rem; }
 </style>
+<script src="/navigator-funnel.js" defer></script>
 </head>
 <body>
 
@@ -993,6 +994,7 @@ footer{padding:42px 0 56px;font-size:.87rem;color:var(--ink-soft)}
         )),
       });
       const data = await readJson(resp);
+      if (resp.status === 503 && window.trackFunnel) window.trackFunnel('check_unavailable');
       if (!resp.ok || !data.ok) throw new Error(data.error || 'Something went wrong reading your document.');
 
       // A document we could not read, or one that is not a CD, is caught here —
@@ -1045,6 +1047,7 @@ footer{padding:42px 0 56px;font-size:.87rem;color:var(--ink-soft)}
         btn.style.pointerEvents = 'auto';
         return;
       }
+      if (window.trackFunnel) window.trackFunnel('check_completed');
       window.location.href = '/closing-scorecard';
     } catch (err) {
       showError('Something went wrong', err.message || 'Please try again in a moment.');
