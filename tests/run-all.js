@@ -18,6 +18,10 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
+// The Vercel build runs this with the site's own settings. The suites describe
+// the default route to Claude; the one that covers the gateway sets this itself.
+delete process.env.CLAUDE_VIA;
+
 const dir = __dirname;
 const argv = process.argv.slice(2);
 const verbose = argv.includes('--verbose');
