@@ -4,10 +4,10 @@
 // leaves the page blank with a clean CI run. `escH is not a function` parsed
 // perfectly and still blanked a page. Parsing proves nothing; running does.
 //
-// This matters more than usual for the restrictions block, because it is brand
-// new and because it is the half of the HOA report a buyer's attorney would
-// read first. A block that silently fails to render is indistinguishable, from
-// the customer's side, from the engine never having looked.
+// It also checks that every field the engine must return reaches both the page
+// and the PDF. The questions to send the HOA were sold on /hoa, written by the
+// engine and shown nowhere; the PDF had no concerns in it at all. A block that
+// is missing looks, from the customer's side, like the engine never looked.
 
 'use strict';
 
@@ -50,8 +50,6 @@ function makeEl(tag) {
     set innerHTML(v) { this._text = ''; this.children = []; if (v) this._text = String(v); },
     get parentNode() { return this._parent || null; },
   };
-  // appendChild has to record parentage for renderScoreBasis, which walks up
-  // from the summary paragraph to insert beside it.
   const append = el.appendChild.bind(el);
   el.appendChild = (child) => { if (child) child._parent = el; return append(child); };
   const insert = el.insertBefore.bind(el);
@@ -63,8 +61,7 @@ function makeEl(tag) {
 // stub has to start these hidden or a test asserting "this block stays hidden"
 // passes for the wrong reason.
 const HIDDEN_IN_MARKUP = new Set([
-  'report-view', 'numbers-block', 'hoa-risk-block', 'hoa-findings-block',
-  'hoa-restrictions-block', 'uncertain-block', 'closing-block', 'fixups-block',
+  'report-view', 'numbers-block', 'hoa-report', 'uncertain-block', 'closing-block', 'fixups-block',
   'report-tag', 'hoa-progress',
 ]);
 
@@ -77,10 +74,6 @@ function makeDocument() {
         const el = makeEl('div');
         el.id = id;
         el.hidden = HIDDEN_IN_MARKUP.has(id);
-        // Real elements sit inside a parent. renderScoreBasis inserts beside
-        // the summary paragraph, so a parentless stub would silently skip it.
-        const parent = makeEl('div');
-        parent.appendChild(el);
         byId[id] = el;
       }
       return byId[id];
@@ -104,8 +97,8 @@ function loadRenderer(doc) {
   const blocks = src.match(/<script>([\s\S]*?)<\/script>/g) || [];
   const inline = blocks
     .map((b) => b.replace(/<\/?script[^>]*>/g, ''))
-    .filter((b) => b.includes('renderHoaExtras'))[0];
-  assert.ok(inline, 'could not find the inline script that defines renderHoaExtras');
+    .filter((b) => b.includes('renderHoaReport'))[0];
+  assert.ok(inline, 'could not find the inline script that defines renderHoaReport');
 
   const body = inline
     .replace(/^\s*\(function\(\)\{/, '')
@@ -120,8 +113,8 @@ function loadRenderer(doc) {
     'window', 'document', 'location', 'localStorage', 'sessionStorage',
     'setTimeout', 'setInterval', 'clearInterval', 'clearTimeout', 'fetch',
     'navigator', 'console', 'pollNavigatorSubmission', 'getStoredSubmission',
-    'showToast', 'storeSubmission', 'URLSearchParams', 'alert',
-    '__exports.renderHoaExtras = renderHoaExtras;\n' + body
+    'showToast', 'storeSubmission', 'URLSearchParams', 'alert', 'hoaReportView',
+    '__exports.renderHoaReport = renderHoaReport;\n' + body
   );
   const exported = {};
 
@@ -139,11 +132,11 @@ function loadRenderer(doc) {
     { log: noop, warn: noop, error: noop },
     () => Promise.resolve(null),
     () => null,
-    noop, noop, URLSearchParams, noop
+    noop, noop, URLSearchParams, noop, require('../hoa-report-view')
   );
 
-  assert.equal(typeof exported.renderHoaExtras, 'function',
-    'the page no longer defines renderHoaExtras as a hoisted declaration');
+  assert.equal(typeof exported.renderHoaReport, 'function',
+    'the page no longer defines renderHoaReport as a hoisted declaration');
   return exported;
 }
 
@@ -197,110 +190,120 @@ function hoaReport(overrides = {}) {
 
 // --- the tests --------------------------------------------------------------
 
-test('the HOA renderer runs without throwing on a full report', () => {
+const zlib = require('node:zlib');
+const { REPORT_TOOL } = require('../api/_lib/hoa-engine');
+const { buildReportPdfBuffer } = require('../api/_lib/pdf-report');
+const view = require('../hoa-report-view');
+
+function pageText(report) {
   const doc = makeDocument();
-  const { renderHoaExtras } = loadRenderer(doc);
-  renderHoaExtras(hoaReport());
-  assert.equal(doc.getElementById('hoa-restrictions-block').hidden, false);
+  loadRenderer(doc).renderHoaReport(report);
+  assert.equal(doc.getElementById('hoa-report').hidden, false);
+  return doc.getElementById('hoa-answer').textContent + ' ' + doc.getElementById('hoa-blocks').textContent;
+}
+
+// pdfkit writes text as hex strings inside compressed streams.
+async function pdfText(report, meta = {}) {
+  const buf = await buildReportPdfBuffer(report, meta);
+  let out = '';
+  for (let at = buf.indexOf('stream\n'); at !== -1; at = buf.indexOf('stream\n', at + 1)) {
+    const end = buf.indexOf('endstream', at);
+    let page;
+    try { page = zlib.inflateSync(buf.subarray(at + 7, end)).toString('latin1'); } catch (e) { continue; }
+    for (const [, array] of page.matchAll(/\[([^\]]*)\] TJ/g)) {
+      for (const [, hex] of array.matchAll(/<([0-9a-f]*)>/g)) out += Buffer.from(hex, 'hex').toString('latin1');
+      out += ' ';
+    }
+    at = end;
+  }
+  return out;
+}
+
+// Fills every field the schema requires with its own unique word.
+function filled(schema, name, seen) {
+  if (schema.enum) return schema.enum[schema.enum.length - 1];
+  if (schema.type === 'object') {
+    return Object.fromEntries(Object.entries(schema.properties)
+      .map(([k, v]) => [k, filled(v, `${name}.${k}`, seen)]));
+  }
+  if (schema.type === 'array') return [filled(schema.items, name, seen)];
+  if (schema.type !== 'string') return schema.type === 'boolean' ? false : -1;
+  const word = `marker${seen.length}x`;
+  seen.push([name, word]);
+  return word;
+}
+
+test('every field the engine must return reaches both the page and the PDF', async () => {
+  const seen = [];
+  const report = filled(REPORT_TOOL.input_schema, 'report', seen);
+  report.risk_score = 'High';
+  const cite = [{ document_title: 'Bylaws', page_start: 3, page_end: 3, cited_text: 'quoted' }];
+  report.findings[0].citations = cite;
+  report.restrictions.leasing.citations = cite;
+
+  // Shown by the page outside the HOA block, and checked by eye: the headline
+  // and its badge. The section emoji has no glyph in the PDF font.
+  const elsewhere = ['report.headline', 'report.headline_tag', 'report.sections.icon'];
+  const wanted = seen.filter(([name]) => !elsewhere.includes(name));
+  assert.ok(wanted.length > 35, `only ${wanted.length} fields were checked`);
+
+  const page = pageText(report);
+  const pdf = await pdfText(report);
+  const missing = (text) => wanted.filter(([, word]) => !text.includes(word)).map(([name]) => name);
+  assert.deepEqual(missing(page), [], 'missing from the page');
+  assert.deepEqual(missing(pdf), [], 'missing from the PDF');
 });
 
-test('the leasing restriction is rendered, including the cap and the waitlist', () => {
+test('the answer comes first: the bill, the rules, the risks and what to ask', () => {
   const doc = makeDocument();
-  loadRenderer(doc).renderHoaExtras(hoaReport());
-
-  const text = doc.getElementById('hoa-restrictions').textContent;
-  assert.match(text, /Renting the unit out/);
-  assert.match(text, /25% of units/);
-  assert.match(text, /waitlist of 9 owners/i);
-  assert.match(text, /12 months/);
-  assert.match(text, /Prohibited/);
-});
-
-test('money due at closing is rendered with its amounts', () => {
-  const doc = makeDocument();
-  loadRenderer(doc).renderHoaExtras(hoaReport());
-
-  const text = doc.getElementById('hoa-restrictions').textContent;
-  assert.match(text, /Due at closing/);
-  assert.match(text, /Capital contribution/);
-  assert.match(text, /\$1,200/);
-  assert.match(text, /\$350/);
-});
-
-test('use restrictions and financeability are rendered', () => {
-  const doc = makeDocument();
-  loadRenderer(doc).renderHoaExtras(hoaReport());
-
-  const text = doc.getElementById('hoa-restrictions').textContent;
-  assert.match(text, /Pets/);
-  assert.match(text, /under 40lb/);
-  assert.match(text, /Investor concentration at 31%/);
-  assert.match(text, /Financing and resale/);
-});
-
-test('the score basis is shown, so the reader can check the score', () => {
-  const doc = makeDocument();
-  loadRenderer(doc).renderHoaExtras(hoaReport());
-
-  const summary = doc.getElementById('report-summary');
-  const rendered = (summary.parentNode ? summary.parentNode.children : [])
-    .map((c) => c.textContent).join(' ');
-  assert.match(rendered, /How this score was reached/);
-  assert.match(rendered, /23% funded/);
-});
-
-test('a score that could not be computed says so without the "how this was reached" framing', () => {
-  const doc = makeDocument();
-  loadRenderer(doc).renderHoaExtras(hoaReport({
-    risk_score_computed: false,
-    risk_score_basis: 'The documents provided do not establish the reserve position.',
+  loadRenderer(doc).renderHoaReport(hoaReport({
+    questions_for_hoa: ['Has the board voted on the roof?'], documents_missing: ['The 2026 minutes'],
   }));
-
-  const summary = doc.getElementById('report-summary');
-  const rendered = (summary.parentNode ? summary.parentNode.children : [])
-    .map((c) => c.textContent).join(' ');
-  assert.match(rendered, /do not establish/);
-  assert.ok(!/How this score was reached/.test(rendered));
+  const text = doc.getElementById('hoa-answer').textContent;
+  assert.match(text, /Possible\. No dollar estimate is possible/);
+  assert.match(text, /Likely: \$3,167 to \$4,767 per unit \(estimate\)/);
+  assert.match(text, /Restricted\. Cap: 25% of units\. Cap is full; waitlist of 9 owners/);
+  assert.match(text, /Reserves are 23% funded.*Reserve Study/s);
+  assert.match(text, /\$84,000 a year into reserves; the study recommends \$198,000/);
+  assert.match(text, /The 2026 minutes/);
+  assert.match(text, /Has the board voted on the roof\?/);
+  assert.doesNotMatch(text, /you should (buy|cancel|walk away)/i);
 });
 
-test('a report with no restrictions block leaves the section hidden', () => {
-  const doc = makeDocument();
+test('restrictions, fees and financing keep their detail', () => {
+  const text = pageText(hoaReport());
+  for (const re of [/waitlist of 9 owners/, /12 months/, /Prohibited/, /Capital contribution/, /\$1,200 \(Buyer\)/,
+    /\$350/, /under 40lb/, /Investor concentration at 31%/]) assert.match(text, re);
+});
+
+test('a concern with no citation is a question, never a listed concern', async () => {
   const report = hoaReport();
-  delete report.restrictions;
-  loadRenderer(doc).renderHoaExtras(report);
-  assert.equal(doc.getElementById('hoa-restrictions-block').hidden, true);
+  report.findings.push({ concern: 'The lift may be failing', severity: 'High', detail: 'Seen in a photo.', pinpoint: '', citations: [], uncited: true });
+  const blocks = view.blocks(report);
+  assert.equal(blocks.find((b) => b.id === 'findings').entries.length, 1);
+  assert.match(blocks.find((b) => b.id === 'unsourced').items[0], /The lift may be failing\. Seen in a photo\./);
+  assert.match(await pdfText(report), /The lift may be failing/);
 });
 
-test('an empty restrictions block — nothing found in the documents — stays hidden rather than rendering empty cards', () => {
-  const doc = makeDocument();
-  loadRenderer(doc).renderHoaExtras(hoaReport({
-    restrictions: {
-      leasing: { restricted: '', cap: '', current_status: '', minimum_lease_term: '', owner_occupancy_requirement: '', short_term_rentals: '', detail: '', citations: [] },
-      fees_at_closing: [],
-      use_restrictions: [],
-      financeability: { concerns: [], fha_va_status: '', detail: '', citations: [] },
-    },
-  }));
-  assert.equal(doc.getElementById('hoa-restrictions-block').hidden, true);
-});
-
-test('"Not addressed in the documents provided" still renders — an absence the buyer must know about', () => {
-  const doc = makeDocument();
-  loadRenderer(doc).renderHoaExtras(hoaReport({
-    restrictions: {
-      leasing: {
-        restricted: 'Not addressed in the documents provided',
-        cap: '', current_status: '', minimum_lease_term: '', owner_occupancy_requirement: '', short_term_rentals: '',
-        detail: 'The bylaws were not provided, so leasing restrictions could not be checked.',
-        citations: [],
-      },
-      fees_at_closing: [],
-      use_restrictions: [],
-      financeability: { concerns: [], fha_va_status: '', detail: '', citations: [] },
-    },
-  }));
-
-  const text = doc.getElementById('hoa-restrictions').textContent;
+test('"Not addressed in the documents provided" still shows: an absence the buyer must know about', () => {
+  const report = hoaReport();
+  report.restrictions.leasing = { restricted: 'Not addressed in the documents provided', detail: 'The bylaws were not provided.' };
+  const text = pageText(report);
   assert.match(text, /Not addressed in the documents provided/);
   assert.match(text, /bylaws were not provided/);
+});
+
+test('empty parts of a report leave no empty block behind', () => {
+  const ids = view.blocks(hoaReport({ restrictions: null, findings: [], reserve_health: {} })).map((b) => b.id);
+  assert.deepEqual(ids, ['summary', 'risk']);
+});
+
+test('the cancellation date counts down on the page and not in the PDF', async () => {
+  const at = (day) => view.answer(hoaReport(), { cancellationDate: '2027-01-08', today: new Date(2027, 0, day, 23, 30) }).deadline;
+  assert.equal(at(5), 'Your cancellation date is Friday, January 8: 3 days left.');
+  assert.equal(at(8), 'Your cancellation date is Friday, January 8: today.');
+  assert.equal(at(9), 'Your cancellation date, Friday, January 8, has passed.');
+  assert.equal(view.answer(hoaReport(), {}).deadline, '');
+  const pdf = await pdfText(hoaReport(), { cancellationDate: '2027-01-08' });
+  assert.match(pdf, /Your cancellation date: Friday, January 8\./);
 });
