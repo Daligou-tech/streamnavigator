@@ -197,6 +197,42 @@ test('an unrecognised model score falls back to "Cannot assess", never to Low', 
   assert.ok(!RISK_LEVELS.includes(score));
 });
 
+// The shape a real report has when the buyer uploaded only bylaws: the schema
+// forces every signal to a boolean, so nothing-was-found arrives as false.
+const unknownReserves = (score) => ({
+  risk_score: score,
+  headline_tag: `${score} risk`,
+  risk_signals: { ...NO_SIGNALS },
+  reserve_health: {
+    percent_funded: '', reserve_balance: '', fully_funded_balance: '',
+    annual_contribution: '', recommended_contribution: '', assessment: '', evidence_ids: [],
+  },
+  short_term_risk: { likelihood: 'Cannot assess' },
+  mid_term_risk: { likelihood: 'Cannot assess' },
+});
+
+test('false signals without a percent funded are not a computed Low', () => {
+  const { score, computed } = scoreRisk(unknownReserves('High'));
+  assert.equal(computed, false);
+  assert.equal(score, 'High');
+});
+
+test('a Low from the model is not accepted when reserves are unknown, in the score or the badge', () => {
+  const report = unknownReserves('Low');
+  applyComputedRiskScore(report);
+  assert.equal(report.risk_score, 'Cannot assess');
+  assert.equal(report.headline_tag, 'Cannot assess');
+  assert.match(report.risk_score_basis, /no score is given/);
+});
+
+test('a signal that did fire still scores when reserves are unknown', () => {
+  const report = unknownReserves('Low');
+  report.risk_signals.material_litigation = true;
+  const { score, computed } = scoreRisk(report);
+  assert.equal(score, 'High');
+  assert.equal(computed, true);
+});
+
 // --- applying it ------------------------------------------------------------
 
 test('the computed score overwrites the model’s and the badge follows it', () => {
