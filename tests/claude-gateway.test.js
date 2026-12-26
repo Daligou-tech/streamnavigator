@@ -84,6 +84,33 @@ test('the SDK the HOA engine uses streams through the gateway', async () => {
   assert.equal(JSON.parse(got[1].body).model, 'anthropic/claude-opus-5');
 });
 
+test('a request with citations waits for the whole answer, because a streamed one loses them', async () => {
+  const cited = [{ type: 'text', text: 'x', citations: [{ type: 'page_location', cited_text: 'y', start_page_number: 1 }] }];
+  const realFetch = global.fetch;
+  let sent;
+  global.fetch = async (_, i) => {
+    sent = i;
+    return new Response(JSON.stringify({ type: 'message', role: 'assistant', content: cited, stop_reason: 'end_turn', usage: {} }), { headers: { 'content-type': 'application/json' } });
+  };
+  try {
+    const client = new Anthropic({ apiKey: 'old-key', fetch: claude.claudeFetch });
+    // Above the size the SDK refuses to send without streaming unless told how long to wait.
+    const message = await claude.finalMessage(client, { model: 'claude-opus-5', max_tokens: 32000, messages: [{ role: 'user', content: [
+      { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'JVBERg==' }, citations: { enabled: true } }] }] });
+    assert.deepEqual(message.content, cited);
+  } finally { global.fetch = realFetch; }
+  assert.ok(!JSON.parse(sent.body).stream);
+  assert.ok(sent.dispatcher, 'the five-minute limit is still on');
+});
+
+test('without citations, or straight to Anthropic, it streams as before', async () => {
+  const client = { messages: { stream: () => ({ finalMessage: async () => 'streamed' }) } };
+  const ask = (content) => claude.finalMessage(client, { messages: [{ role: 'user', content }] });
+  assert.equal(await ask('no documents'), 'streamed');
+  delete process.env.CLAUDE_VIA;
+  assert.equal(await ask([{ type: 'document', citations: { enabled: true } }]), 'streamed');
+});
+
 test('documents go inside the request, because the gateway has no file store', async () => {
   const file = { buffer: Buffer.from('%PDF'), mediaType: 'application/pdf', toUpload: async () => 'f' };
   const client = { files: { upload: async () => ({ id: 'file_1' }) } };
