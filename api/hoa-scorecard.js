@@ -34,6 +34,7 @@
 
 const { getSupabaseAdmin } = require('./_lib/supabaseAdmin');
 const { checkScorecardRateLimit, hashIp, clientIp, LIMITS } = require('./_lib/rate-limit');
+const { canTakePaidWork } = require('./_lib/provider-health');
 const { isStagingPath, MAX_DIRECT_FILE_BYTES } = require('./_lib/upload-limits');
 const {
   runToCompletion,
@@ -263,6 +264,14 @@ module.exports = async function handler(req, res) {
   const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
   if (!ANTHROPIC_API_KEY) {
     res.status(500).json({ ok: false, error: 'The free check is temporarily unavailable. Please try again shortly.' });
+    return;
+  }
+
+  // Said before anything is stored: a check we cannot run should not cost the
+  // customer one of their attempts.
+  const health = await canTakePaidWork();
+  if (!health.ok) {
+    res.status(503).json({ ok: false, error: 'The free check is temporarily unavailable. This is on our side, not your documents. Please try again later.' });
     return;
   }
 

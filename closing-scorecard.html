@@ -354,6 +354,7 @@ footer{padding:42px 0 56px;font-size:.87rem;color:var(--ink-soft)}
 .scorecard-lede{color:var(--ink-soft);font-size:1.02rem;margin-bottom:22px}
 .scorecard-empty{max-width:620px;margin:0 auto;text-align:center;padding:60px 0}
 </style>
+<script src="/navigator-funnel.js" defer></script>
 </head>
 <body>
 
@@ -550,6 +551,13 @@ footer{padding:42px 0 56px;font-size:.87rem;color:var(--ink-soft)}
     const originalText = btn.textContent;
     btn.textContent = 'Saving your answers…';
     btn.style.pointerEvents = 'none';
+    if (window.reportsAvailable && !(await window.reportsAvailable())) {
+      showError('Reports are temporarily unavailable',
+        'You have not been charged. Please try again later.', 'pay-error');
+      btn.textContent = originalText;
+      btn.style.pointerEvents = 'auto';
+      return;
+    }
     try {
       const resp = await fetch('/api/closing-answers', {
         method: 'POST',

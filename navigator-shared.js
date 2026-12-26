@@ -380,6 +380,7 @@ async function submitNavigatorIntake({ product, email, formData, files, onProgre
     body: JSON.stringify({ product, email, formData: intakeFormData, files: encoded, uploadedPaths, entitlement }),
   });
   const data = await resp.json();
+  if (resp.status === 503 && window.trackFunnel) window.trackFunnel('check_unavailable');
   if (!resp.ok || !data.ok) throw new Error(data.error || 'Something went wrong saving your submission.');
   return data; // { id, token, covered?, runsLeft?, expiresAt? }
 }
@@ -415,6 +416,19 @@ function goToStatusPage(submission, email) {
   window.location.href = '/navigator-status';
 }
 
+// For the free-scorecard pages, which sell a submission that already exists and
+// so never pass the check in api/navigator-intake.js. Only a clear "no" blocks
+// the sale; a check that cannot be reached must not.
+async function reportsAvailable() {
+  try {
+    const resp = await fetch('/api/report-availability', { signal: AbortSignal.timeout(8000) });
+    const data = await resp.json();
+    return data.available !== false;
+  } catch (err) {
+    return true;
+  }
+}
+
 function goToStripe(paymentLinkUrl, submission, email) {
   // Store the email too. The status page offers to send a PDF and used to show
   // an empty box, forcing the customer to retype an address they had already
@@ -427,6 +441,7 @@ function goToStripe(paymentLinkUrl, submission, email) {
     return;
   }
   const url = new URL(paymentLinkUrl);
+  if (window.trackFunnel) window.trackFunnel('checkout', submission.id);
   url.searchParams.set('client_reference_id', submission.id);
   if (email) url.searchParams.set('prefilled_email', email);
   window.location.href = url.toString();

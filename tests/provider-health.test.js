@@ -29,3 +29,9 @@ test('stays open without an API key', async () => {
   health._setFetch(async () => { throw new Error('should not be called'); });
   assert.strictEqual((await health.canTakePaidWork()).ok, true);
 });
+
+test('closes on a rejected API key', async () => {
+  process.env.ANTHROPIC_API_KEY = 'k';
+  health._setFetch(reply(401, '{"error":{"type":"authentication_error","message":"invalid x-api-key"}}'));
+  assert.deepStrictEqual(await health.canTakePaidWork(), { ok: false, reason: 'provider_auth' });
+});

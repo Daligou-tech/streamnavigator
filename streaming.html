@@ -609,6 +609,7 @@
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
 <link rel="shortcut icon" href="/favicon.ico">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<script src="/navigator-funnel.js" defer></script>
 </head>
 <body>
 <div class="bg-noise"></div>
@@ -1607,6 +1608,7 @@
   const ORDER = { suspend:0, restart:1, watch:2, untracked:3, keep:4, snoozed:5 };
 
   function renderResult(r){
+    if (window.trackFunnel) window.trackFunnel('check_completed');
     // --- the money, stated so nobody has to do arithmetic ---
     const rows = [
       ['You pay now', `${fmt(r.currentMonthly)}/mo`, `${fmt(r.currentAnnual)} a year`],

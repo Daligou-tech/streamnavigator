@@ -96,6 +96,7 @@ footer{border-top:1px solid var(--rule);padding:26px 0;margin-top:40px;font-size
 .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--rule);border-top-color:var(--ink);border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-right:8px}
 @keyframes sp{to{transform:rotate(360deg)}}
 </style>
+<script src="/navigator-funnel.js" defer></script>
 </head>
 <body>
 <header class="nav">
@@ -193,6 +194,7 @@ footer{border-top:1px solid var(--rule);padding:26px 0;margin-top:40px;font-size
       <h3 style="margin-bottom:14px">What the full report adds</h3>
       <ul id="r-locked"></ul>
       <a class="btn" id="buy-btn" href="https://buy.stripe.com/cNi00jaos92s60cfskabK0d">Get the full report — $79</a>
+      <p id="buy-error" role="alert" style="display:none;margin:14px 0 0">Reports are temporarily unavailable. You have not been charged. Please try again later.</p>
       <p class="muted" style="margin:14px 0 0">Your documents are already uploaded. Nothing to attach again.</p>
     </div>
 
@@ -313,6 +315,7 @@ footer{border-top:1px solid var(--rule);padding:26px 0;margin-top:40px;font-size
         })
       });
       var data = await resp.json();
+      if (resp.status === 503 && window.trackFunnel) window.trackFunnel('check_unavailable');
       if (!resp.ok || !data.ok) throw new Error(data.error || 'The free check could not be completed.');
 
       render(data);
@@ -334,6 +337,7 @@ footer{border-top:1px solid var(--rule);padding:26px 0;margin-top:40px;font-size
   }
 
   function render(data){
+    if (window.trackFunnel) window.trackFunnel('check_completed');
     var s = data.scorecard || {};
     document.getElementById('form-view').classList.add('hidden');
     document.getElementById('result-view').classList.remove('hidden');
@@ -446,8 +450,11 @@ footer{border-top:1px solid var(--rule);padding:26px 0;margin-top:40px;font-size
       var li = document.createElement('li'); li.textContent = t; cl.appendChild(li);
     });
 
-    document.getElementById('buy-btn').addEventListener('click', function(e){
+    document.getElementById('buy-btn').addEventListener('click', async function(e){
       e.preventDefault();
+      var available = await reportsAvailable();
+      document.getElementById('buy-error').style.display = available ? 'none' : 'block';
+      if (!available) return;
       // Converts THIS submission, so the documents already uploaded are the
       // ones the paid report reads. The Stripe webhook flips this row to
       // 'paid' and api/hoa-job.js picks it up within a minute.
