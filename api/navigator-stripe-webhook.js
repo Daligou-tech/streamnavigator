@@ -25,6 +25,7 @@
 
 const Stripe = require('stripe');
 const { getSupabaseAdmin, ALLOWED_PRODUCTS } = require('./_lib/supabaseAdmin');
+const { sendFailureAlert } = require('./_lib/alerts');
 
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -56,23 +57,45 @@ module.exports = async function handler(req, res) {
       const session = event.data.object;
       const submissionId = session.client_reference_id;
       if (!submissionId) {
+        // Somebody paid on a bare payment link, so there is nothing to write a
+        // report from and nothing that would refund them. A person has to act.
+        // The yearly streaming plan is a subscription and belongs to
+        // api/stripe-webhook.js, so it is not this case.
+        if (session.mode === 'payment' && session.payment_status === 'paid') {
+          await sendFailureAlert({
+            submissionId: 'none',
+            product: 'unknown',
+            error: `Paid with no submission attached. Refund or contact the customer in Stripe: checkout session ${session.id}`,
+          });
+        }
         res.status(200).json({ ok: true, skipped: true, reason: 'No client_reference_id on this session' });
         return;
       }
 
       const admin = getSupabaseAdmin();
-      const { data: submission } = await admin
+      const { data: submission, error: readError } = await admin
         .from('navigator_submissions')
-        .select('id, product')
+        .select('id, product, stripe_checkout_session_id')
         .eq('id', submissionId)
         .maybeSingle();
+      // Answering 200 here would tell Stripe the payment was recorded, and it
+      // would never send it again. A 500 makes Stripe retry. 22P02 is a
+      // reference that is not a UUID, which no retry will fix.
+      if (readError && readError.code !== '22P02') throw new Error(`Could not read submission: ${readError.message}`);
 
       if (!submission || !ALLOWED_PRODUCTS.includes(submission.product)) {
         res.status(200).json({ ok: true, skipped: true, reason: 'Unknown submission — not a Navigator product payment' });
         return;
       }
 
-      await admin
+      // Stripe can deliver the same event twice. Setting 'paid' again on a
+      // finished order would send it back to be generated a second time.
+      if (submission.stripe_checkout_session_id === session.id) {
+        res.status(200).json({ ok: true, skipped: true, reason: 'Already recorded' });
+        return;
+      }
+
+      const { error: writeError } = await admin
         .from('navigator_submissions')
         .update({
           status: 'paid',
@@ -82,6 +105,7 @@ module.exports = async function handler(req, res) {
           updated_at: new Date().toISOString(),
         })
         .eq('id', submissionId);
+      if (writeError) throw new Error(`Could not record payment: ${writeError.message}`);
     }
 
     res.status(200).json({ ok: true });

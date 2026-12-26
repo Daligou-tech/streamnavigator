@@ -81,4 +81,51 @@ async function sendFailureAlert({ submissionId, product, error, refundQueued = f
   }
 }
 
-module.exports = { sendFailureAlert };
+// The account-wide counterpart to sendFailureAlert: no report can be written at
+// all, for anyone. Sent by api/check-provider-health.js, once when it starts
+// and once when it ends. Returns whether the email was accepted, because the
+// caller must not record an outage as reported when nobody was told.
+const OUTAGE_CAUSES = {
+  provider_billing: {
+    what: 'The Anthropic account is out of credit.',
+    fix: 'Add credit at https://platform.claude.com/settings/billing. Sales reopen on their own within a few minutes.',
+  },
+  provider_auth: {
+    what: 'Anthropic is rejecting the API key.',
+    fix: 'Create a key at https://platform.claude.com/settings/keys, set it as ANTHROPIC_API_KEY for Production in Vercel, then redeploy. A new key does nothing until the redeploy.',
+  },
+};
+
+async function sendOutageAlert({ recovered = false, reason, since }) {
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.RESEND_FROM_EMAIL;
+  const to = process.env.ALERT_EMAIL_TO;
+  if (!apiKey || !from || !to) {
+    console.warn('[alerts] outage alert not sent: RESEND_API_KEY, RESEND_FROM_EMAIL or ALERT_EMAIL_TO is not set');
+    return false;
+  }
+
+  const { what, fix } = OUTAGE_CAUSES[reason];
+  const subject = recovered
+    ? 'StreamNavigator: reports are working again'
+    : 'StreamNavigator: reports are DOWN and sales are paused';
+  const text = recovered
+    ? `Anthropic is accepting requests again, so reports can be written and checkout is open.\n\nDown since: ${since}\nCause: ${what}\n\nNo action is needed.`
+    : `${what} No report can be written, so new report checkouts and the free checks are being refused. Customers are told they have not been charged.\n\nFirst seen: ${since}\n\nTO FIX: ${fix}\n\nYou will get one more email when it recovers.`;
+
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from, to, subject, text }),
+    });
+    if (response.ok) return true;
+    const bodyText = await response.text().catch(() => '');
+    console.warn(`[alerts] Resend API returned ${response.status} for the outage alert: ${bodyText.slice(0, 300)}`);
+  } catch (err) {
+    console.warn(`[alerts] Failed to send the outage alert: ${String((err && err.message) || err)}`);
+  }
+  return false;
+}
+
+module.exports = { sendFailureAlert, sendOutageAlert };
