@@ -1,0 +1,57 @@
+name: quality check
+
+# Checks the live site the way a customer meets it. See scripts/quality-check.js.
+#
+# Never emails anyone. A scheduled run stays green even when it finds a problem,
+# because GitHub emails the owner about a red one. The problem is recorded as an
+# error annotation on the run, and the project's quality control thread reads
+# those several times a day and routes them.
+
+on:
+  schedule:
+    - cron: "41 */3 * * *"  # pages, prices, links, uploads
+    - cron: "11 9 * * 1"    # the free HOA check, on two short test documents. Weekly
+                          # because each run pays for AI; run it by hand after an HOA release
+  workflow_dispatch:
+    inputs:
+      check:
+        type: choice
+        options: [pages, hoa]
+        default: pages
+  # Proves a change to the check against the live site before it merges.
+  pull_request:
+    paths: [scripts/quality-check.js, scripts/hoa-staging-smoke.js, .github/workflows/quality-check.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-check-${{ github.event.schedule || inputs.check || github.ref }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CHECK: ${{ inputs.check || (github.event.schedule == '11 9 * * 1' && 'hoa') || 'pages' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # Uses the Chrome already on the runner, so no browser download.
+      - if: env.CHECK == 'pages'
+        run: npm install --no-save --no-audit --no-fund playwright@1.56
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+
+      - name: check the live site
+        run: |
+          code=0
+          node scripts/quality-check.js "$CHECK" || code=$?
+          if [ "$code" = 1 ]; then
+            echo "::error title=quality check ($CHECK)::Problems found on the live site. They are listed in this run's log."
+            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then exit 1; fi
+          fi

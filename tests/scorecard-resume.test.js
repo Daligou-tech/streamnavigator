@@ -15,7 +15,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { scorecardLink, __internal } = require('../api/_lib/scorecard-link');
+const { scorecardLink, emailScorecardLink, __internal } = require('../api/_lib/scorecard-link');
 
 // --- the link ---------------------------------------------------------------
 
@@ -38,6 +38,39 @@ test('the email says plainly that nothing has been charged', () => {
 test('the email tells them to treat the link like the document', () => {
   const body = __internal.body('https://example.test/x');
   assert.match(body, /private/i);
+});
+
+test('an HOA link opens the HOA page, and its email never mentions closing', () => {
+  assert.match(scorecardLink({ id: 'a', access_token: 'b', product: 'hoa' }), /\/hoa-scorecard\?id=a&t=b$/);
+  assert.doesNotMatch(__internal.body('https://example.test/x', 'hoa'), /closing/i);
+});
+
+test('sending the link keeps the saved result it leads back to', async () => {
+  // The marker is written into form_data. Closing used to pass a stub here,
+  // which replaced the whole saved scorecard and left the link opening nothing.
+  let written = null;
+  const admin = { from: () => ({ update: (row) => { written = row; return { eq: async () => ({ error: null }) }; } }) };
+  const before = [process.env.RESEND_API_KEY, process.env.RESEND_FROM_EMAIL, global.fetch];
+  process.env.RESEND_API_KEY = 'x';
+  process.env.RESEND_FROM_EMAIL = 'a@example.test';
+  global.fetch = async () => ({ ok: true });
+  try {
+    const outcome = await emailScorecardLink(admin, {
+      id: 'a', access_token: 'b', product: 'hoa', email: 'c@example.test', form_data: { scorecard: { band: 'Weak' } },
+    });
+    assert.equal(outcome, 'sent');
+  } finally {
+    global.fetch = before[2];
+    for (const [i, k] of ['RESEND_API_KEY', 'RESEND_FROM_EMAIL'].entries()) {
+      if (before[i] === undefined) delete process.env[k]; else process.env[k] = before[i];
+    }
+  }
+  assert.deepEqual(written.form_data.scorecard, { band: 'Weak' });
+  assert.ok(written.form_data[__internal.MARKER]);
+
+  const source = require('node:fs').readFileSync(require.resolve('../api/closing-scorecard'), 'utf8');
+  const call = source.slice(source.indexOf('  emailScorecardLink(admin'));
+  assert.match(call.slice(0, 250), /form_data: formData,/);
 });
 
 // --- the endpoint -----------------------------------------------------------
@@ -70,9 +103,9 @@ function makeRes() {
 
 // The handler reaches for the real Supabase client, so it is loaded with the
 // module cache primed the way the other API tests do it.
-function loadHandler(row) {
+function loadHandler(row, name = 'closing-scorecard-resume') {
   const adminPath = require.resolve('../api/_lib/supabaseAdmin');
-  const handlerPath = require.resolve('../api/closing-scorecard-resume');
+  const handlerPath = require.resolve(`../api/${name}`);
   delete require.cache[handlerPath];
   const previous = require.cache[adminPath];
   require.cache[adminPath] = {
@@ -149,4 +182,37 @@ test('GET is refused', async () => {
   const res = makeRes();
   await loadHandler(ROW)({ method: 'GET' }, res);
   assert.equal(res.statusCode, 405);
+});
+
+// --- the HOA endpoint -------------------------------------------------------
+
+const HOA_ROW = {
+  id: 'sub-2',
+  access_token: 'tok-2',
+  product: 'hoa',
+  status: 'pending_payment',
+  file_paths: ['hoa/sub-2/study.pdf'],
+  form_data: { ip_hash: 'private', scorecard: { band: 'Weak' }, evidence: [{ page_start: 4 }], quote_verified: true },
+};
+const reopenHoa = (row, token = 'tok-2') => call(loadHandler(row, 'hoa-scorecard-resume'), { id: 'sub-2', token });
+
+test('an HOA link returns the stored result and nothing else from the row', async () => {
+  const { statusCode, payload } = await reopenHoa(HOA_ROW);
+  assert.equal(statusCode, 200);
+  assert.deepEqual(payload.scorecard, { band: 'Weak' });
+  assert.equal(payload.quote_verified, true);
+  assert.equal(payload.already_paid, false);
+  assert.equal(payload.documents_available, true);
+  assert.doesNotMatch(JSON.stringify(payload), /private|ip_hash|study\.pdf/);
+});
+
+test('an HOA link needs its own token, product and a finished check', async () => {
+  assert.equal((await reopenHoa(HOA_ROW, 'nope')).statusCode, 404);
+  assert.equal((await reopenHoa({ ...HOA_ROW, product: 'closing' })).statusCode, 404);
+  assert.equal((await reopenHoa({ ...HOA_ROW, form_data: { stage: 'scorecard' } })).statusCode, 404);
+});
+
+test('a reopened HOA result is not sold twice, or after its documents are deleted', async () => {
+  assert.equal((await reopenHoa({ ...HOA_ROW, status: 'complete' })).payload.already_paid, true);
+  assert.equal((await reopenHoa({ ...HOA_ROW, file_paths: [] })).payload.documents_available, false);
 });

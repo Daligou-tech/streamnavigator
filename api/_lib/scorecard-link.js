@@ -6,6 +6,9 @@
 // costliest friction in the product, because it sits exactly where someone
 // pauses before deciding to pay.
 //
+// `submission.form_data` must be the whole stored object: it is written back
+// with the marker added, so a partial one would erase the saved result.
+//
 // Sent at most once per submission, and only when the customer actually gave an
 // address. A scorecard run without one stays tab-only, which is the behaviour
 // they chose by not typing an email.
@@ -16,7 +19,7 @@
 
 'use strict';
 
-const SITE = process.env.SITE_URL || 'https://streamnavigator.ai';
+const SITE = process.env.SITE_URL || 'https://www.streamnavigator.ai';
 // Replies go to a mailbox; see api/_lib/report-delivery.js.
 const REPLY_TO = 'hello@streamnavigator.ai';
 
@@ -30,20 +33,36 @@ function scorecardLink(submission) {
     id: submission.id,
     t: submission.access_token,
   });
-  return `${SITE}/closing-scorecard?${params.toString()}`;
+  return `${SITE}/${submission.product === 'hoa' ? 'hoa-scorecard' : 'closing-scorecard'}?${params.toString()}`;
 }
 
-function body(link) {
+const WORDING = {
+  closing: {
+    subject: 'Your free Closing Disclosure scorecard',
+    result: 'free scorecard',
+    paid: 'full audit',
+    figures: 'your closing figures',
+  },
+  hoa: {
+    subject: 'Your free HOA reserve health check',
+    result: 'free HOA reserve health check',
+    paid: 'full report',
+    figures: 'what we found in your HOA documents',
+  },
+};
+
+function body(link, product) {
+  const words = WORDING[product] || WORDING.closing;
   return [
-    'Here is the way back into the free scorecard you just ran.',
+    `Here is the way back into the ${words.result} you just ran.`,
     '',
     link,
     '',
-    'It reopens on any device, and nothing has been charged. The full audit is still',
-    'there to buy if you want it, and the scorecard is yours either way.',
+    `It reopens on any device, and nothing has been charged. The ${words.paid} is still`,
+    'there to buy if you want it, and this free result is yours either way.',
     '',
-    'One thing worth knowing: this link is private to your closing figures, so treat it',
-    'the way you would the document itself.',
+    `One thing worth knowing: this link is private and opens ${words.figures},`,
+    'so treat it the way you would the document itself.',
     '',
     'Questions? Reply to this email or write to hello@streamnavigator.ai.',
   ].join('\n');
@@ -84,8 +103,8 @@ async function emailScorecardLink(admin, submission) {
         from: RESEND_FROM_EMAIL,
         reply_to: REPLY_TO,
         to: submission.email,
-        subject: 'Your free Closing Disclosure scorecard',
-        text: body(scorecardLink(submission)),
+        subject: (WORDING[submission.product] || WORDING.closing).subject,
+        text: body(scorecardLink(submission), submission.product),
       }),
     });
     if (!response.ok) {
