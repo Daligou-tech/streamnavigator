@@ -1,7 +1,7 @@
 // Admin-only manual trigger for HOA Navigator's report pipeline — the live
 // smoke test for api/_lib/hoa-engine.js. Runs the whole thing end to end
 // (Supabase download -> Files API upload -> evidence pass with citations
-// and code execution -> structuring pass -> citation validation -> stored
+// -> structuring pass -> citation validation -> stored
 // report) against a real submission id, bypassing the paid-status check.
 //
 // Same shape and same admin-secret gate as generate-contractor-report.js.
