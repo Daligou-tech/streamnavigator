@@ -64,7 +64,7 @@ const Anthropic = AnthropicSDK.default || AnthropicSDK;
 const { toFile } = AnthropicSDK;
 const { getSupabaseAdmin } = require('./supabaseAdmin');
 const { sendFailureAlert } = require('./alerts');
-const { claudeFetch, documentSource } = require('./claude');
+const { claudeFetch, documentSource, finalMessage } = require('./claude');
 const { emptyUsage, addUsage } = require('./model-cost');
 
 // Opus 5 rather than the Sonnet 5 the shared engine uses. On a $79 report
@@ -1062,7 +1062,7 @@ async function runToCompletion(client, { system, messages, tools, maxTokens, exp
       request.tool_choice = { type: 'auto' };
     }
 
-    const response = await client.messages.stream(request).finalMessage();
+    const response = await finalMessage(client, request);
     usage = addUsage(usage, response.usage);
 
     if (response.stop_reason === 'refusal') {
