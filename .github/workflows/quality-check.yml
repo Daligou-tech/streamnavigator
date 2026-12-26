@@ -10,7 +10,8 @@ name: quality check
 on:
   schedule:
     - cron: "41 */3 * * *"  # pages, prices, links, uploads
-    - cron: "11 9 * * *"    # the free HOA check, on two test documents
+    - cron: "11 9 * * 1"    # the free HOA check, on two short test documents. Weekly
+                          # because each run pays for AI; run it by hand after an HOA release
   workflow_dispatch:
     inputs:
       check:
@@ -32,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      CHECK: ${{ inputs.check || (github.event.schedule == '11 9 * * *' && 'hoa') || 'pages' }}
+      CHECK: ${{ inputs.check || (github.event.schedule == '11 9 * * 1' && 'hoa') || 'pages' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

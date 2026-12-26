@@ -138,5 +138,5 @@ if (require.main === module) {
 }
 
 // Shared with scripts/quality-check.js, which runs the free check on the same
-// two documents every day.
+// two documents every week.
 module.exports = { DOCS, makePdf, uploadOne };
