@@ -430,7 +430,7 @@ footer{border-top:1px solid var(--rule);padding:26px 0;margin-top:40px;font-size
     var locked = document.getElementById('r-locked');
     var items = [];
     var more = Number(s.further_concern_count || 0);
-    if (more > 0) items.push('<b>' + more + ' more concern' + (more===1?'':'s') + '</b> found in these documents, with the page each came from');
+    if (more > 0) items.push('<b>' + more + ' more concern' + (more===1?'':'s') + '</b> found in these documents');
     if (open.length) {
       items.push('<b>The ' + open.length + ' open question' + (open.length===1?'':'s') + ' above answered</b>, from the documents that can settle them');
     }
@@ -441,7 +441,7 @@ footer{border-top:1px solid var(--rule);padding:26px 0;margin-top:40px;font-size
       items.push('<b>Your minutes read in full</b> — where a board discusses an assessment long before any notice is issued');
     }
     items.push('<b>Questions to send the HOA</b>, written from what was actually found');
-    items.push('<b>A pre-contingency checklist</b>, and every finding cited to its page');
+    items.push('<b>A pre-contingency checklist</b>, and the page behind each finding we could tie to one');
     locked.innerHTML = '';
     items.forEach(function(t){ var li=document.createElement('li'); li.innerHTML = t; locked.appendChild(li); });
 
