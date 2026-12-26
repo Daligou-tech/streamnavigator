@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>The 15% Condo Reserve Requirement: Check a Budget — StreamNavigator</title>
 <meta name="description" content="Fannie Mae is raising the share of a condo budget that must go to reserves from 10% to 15%. Enter two figures from the association’s budget to see where it stands." />
-<link rel="canonical" href="https://streamnavigator.ai/condo-reserve-requirement" />
+<link rel="canonical" href="https://www.streamnavigator.ai/condo-reserve-requirement" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"></noscript>
@@ -13,12 +13,13 @@
 <link rel="shortcut icon" href="/favicon.ico">
 <link rel="stylesheet" href="/guide.css">
 <script src="/navigator-funnel.js" defer></script>
+<script src="/guide.js" defer></script>
 </head>
 <body>
 <header class="nav">
   <div class="inner">
     <a class="brand" href="/">StreamNavigator</a>
-    <a class="back" href="/hoa-scorecard">Free reserve check</a>
+    <a class="back check-open" href="/hoa-scorecard" hidden>Free reserve check</a>
   </div>
 </header>
 
@@ -33,7 +34,20 @@
       <input id="reserves" type="text" inputmode="decimal" placeholder="60,000" autocomplete="off">
       <label for="income">Yearly income from regular owner assessments ($)</label>
       <input id="income" type="text" inputmode="decimal" placeholder="480,000" autocomplete="off">
-      <div class="result" id="result" aria-live="polite"><span class="muted">Enter both figures for the whole association, not per unit. Nothing you type here leaves your browser.</span></div>
+      <div class="result" id="result" aria-live="polite"><span class="muted">Enter both figures for the whole association, not per unit. The figures you type stay in your browser.</span></div>
+      <div id="role-question">
+        <label for="role">Who are you? (optional)</label>
+        <select id="role">
+          <option value="">Choose one</option>
+          <option value="buyer">Buyer</option>
+          <option value="agent">Real estate agent</option>
+          <option value="association">Association board or manager</option>
+          <option value="lender">Lender or mortgage broker</option>
+          <option value="attorney">Attorney</option>
+          <option value="other">Someone else</option>
+        </select>
+        <p class="muted">We count the answers to decide what to build next. Your answer isn’t linked to your name or your figures.</p>
+      </div>
     </div>
 
     <h2>What the rule measures</h2>
@@ -58,7 +72,8 @@
     <div class="panel cta">
       <h2>The budget is half the picture</h2>
       <p>A budget can put 15% aside and still be far behind on what the building needs. Upload the reserve study and budget, and our free check shows how well funded the reserves are and the largest project ahead. It does not test the 15% rule.</p>
-      <a class="btn" href="/hoa-scorecard">Run the free reserve check</a>
+      <a class="btn check-open" href="/hoa-scorecard" hidden>Run the free reserve check</a>
+      <p class="check-closed"><strong>Our document check is temporarily closed.</strong> Everything else on this page works without it.</p>
     </div>
 
     <h2>Sources</h2>

@@ -43,4 +43,11 @@
   }
   reserves.addEventListener('input', update);
   income.addEventListener('input', update);
+
+  // Counted once per page load, so changing your mind is not a second person.
+  document.getElementById('role').addEventListener('change', function (e) {
+    if (!e.target.value) return;
+    if (window.trackFunnel) window.trackFunnel('visitor_role', null, e.target.value);
+    document.getElementById('role-question').innerHTML = '<p class="muted" role="status">Thank you.</p>';
+  });
 })();

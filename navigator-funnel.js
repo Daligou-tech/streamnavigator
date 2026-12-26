@@ -41,13 +41,14 @@
     set('sessionStorage', SOURCE_KEY, JSON.stringify(source));
   }
 
-  function track(event, submissionId) {
+  function track(event, submissionId, visitorRole) {
     var body = JSON.stringify(Object.assign({}, source, {
       event: event,
       path: path,
       is_landing: event === 'view' && isLanding,
       internal: get('localStorage', INTERNAL_KEY) === '1',
       submission_id: submissionId || null,
+      visitor_role: visitorRole || undefined,
     }));
     try {
       // keepalive, because checkout is recorded as the page is being left.

@@ -43,8 +43,8 @@ test('the message says which side of 10% and 15% the budget falls on', () => {
 for (const slug of GUIDES) {
   test(`/${slug} is in the sitemap, cites sources and leads to the free check`, () => {
     const page = read(`${slug}.html`);
-    assert.ok(read('sitemap.xml').includes(`https://streamnavigator.ai/${slug}<`));
-    assert.ok(page.includes(`rel="canonical" href="https://streamnavigator.ai/${slug}"`));
+    assert.ok(read('sitemap.xml').includes(`https://www.streamnavigator.ai/${slug}<`));
+    assert.ok(page.includes(`rel="canonical" href="https://www.streamnavigator.ai/${slug}"`));
     assert.match(page, /<h2>Sources<\/h2>/);
     assert.match(page, /href="\/hoa-scorecard"/);
     assert.match(page, /not legal, lending or financial advice/);
@@ -56,4 +56,30 @@ test('the 15% page covers the exceptions and does not oversell the free check', 
   assert.match(page, /reserve study can be used instead/);
   assert.match(page, /The date could move/);
   assert.match(page, /It does not test the 15% rule/);
+});
+
+test('no guide sends anyone to the free check until the site says it is open', () => {
+  for (const slug of GUIDES) {
+    const page = read(`${slug}.html`);
+    const links = page.match(/<a [^>]*href="\/(hoa|closing)-scorecard"[^>]*>/g);
+    assert.ok(links.length);
+    for (const link of links) {
+      assert.match(link, /check-open/);
+      assert.match(link, / hidden>/);
+    }
+    assert.match(page, /class="check-closed"><strong>Our document check is temporarily closed/);
+    assert.match(page, /src="\/guide\.js"/);
+  }
+});
+
+test('the role answer is one of a fixed list and carries nothing else', () => {
+  const { toRow } = require('../api/funnel');
+  const base = { event: 'visitor_role', path: '/condo-reserve-requirement' };
+  const page = read('condo-reserve-requirement.html');
+  for (const [, role] of page.matchAll(/<option value="([a-z]+)"/g)) {
+    assert.strictEqual(toRow({ ...base, visitor_role: role }).visitor_role, role);
+  }
+  assert.strictEqual(toRow({ ...base, visitor_role: 'jane@example.com' }), null);
+  assert.strictEqual(toRow(base), null);
+  assert.ok(!('visitor_role' in toRow({ event: 'view', path: '/hoa', visitor_role: 'buyer' })));
 });
