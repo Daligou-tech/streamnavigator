@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>StreamNavigator — stop paying for streaming between seasons</title>
 <meta name="description" content="StreamNavigator is a monthly subscription — you tell it what you're subscribed to and what you're watching, and it tells you exactly when to pause, downgrade, or cancel the ones you're not using — with a direct link to do it in one tap." />
-<link rel="canonical" href="https://streamnavigator.ai/streaming" />
+<link rel="canonical" href="https://www.streamnavigator.ai/streaming" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"></noscript>
@@ -488,8 +488,6 @@
   .screen-card .shot-bar span:nth-child(3){ background:var(--accent-3); }
   .screen-card .shot-body{ padding:20px; }
   .screen-card figcaption{ padding:14px 18px 18px; font-size:13px; color:var(--text-dim); border-top:1px solid var(--border); }
-  .bar-chart{ display:flex; align-items:flex-end; gap:6px; height:110px; }
-  .bar-chart div{ flex:1; border-radius:4px 4px 0 0; background:var(--gradient); opacity:0.9; }
   .grid-thumbs{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
   .grid-thumbs .g{ aspect-ratio:16/10; border-radius:8px; background:linear-gradient(135deg, rgba(255,255,255,0.85), var(--border)); display:flex; align-items:center; justify-content:center; text-align:center; padding:4px; font-size:11px; font-weight:700; color:var(--ink); }
   .summary-lines{ display:flex; flex-direction:column; gap:8px; }
@@ -876,13 +874,11 @@
       <figure class="screen-card">
         <div class="shot-bar"><span></span><span></span><span></span></div>
         <div class="shot-body">
-          <p style="font-size:12.5px; color:var(--text-dimmer); margin-bottom:10px;">Money saved — last 7 months</p>
-          <div class="bar-chart">
-            <div style="height:20%"></div><div style="height:35%"></div><div style="height:30%"></div>
-            <div style="height:55%"></div><div style="height:70%"></div><div style="height:60%"></div><div style="height:90%"></div>
-          </div>
+          <p style="font-size:12.5px; color:var(--text-dimmer); margin-bottom:10px;">Paused subscriptions</p>
+          <p style="font-size:30px; font-weight:700; margin:0;">$19.99/mo</p>
+          <p style="font-size:12.5px; color:var(--text-dimmer); margin-top:4px;">saved right now</p>
         </div>
-        <figcaption>Track how much you've saved, month over month.</figcaption>
+        <figcaption>See what your paused subscriptions are saving you each month.</figcaption>
       </figure>
 
       <figure class="screen-card">
