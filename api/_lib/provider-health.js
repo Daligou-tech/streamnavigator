@@ -10,7 +10,11 @@
 // knew we could not write. Checking before checkout turns that into a clear
 // "not available right now, you have not been charged".
 //
-// Only billing-type refusals close the gate. Rate limits, overloads and network
+// A rejected API key closes it too. On 2026-12-26 the live key was answering
+// 401 "invalid x-api-key", and because this only knew about billing, checkout
+// was open for reports that could not be written.
+//
+// Only those two refusals close the gate. Rate limits, overloads and network
 // errors are what the retry queue exists for, so they let the sale through, as
 // does anything this check does not understand: a broken health check must not
 // be able to stop the business taking orders.
@@ -43,6 +47,7 @@ async function probe() {
       signal: AbortSignal.timeout(5000),
     });
     if (r.ok) return { ok: true };
+    if (r.status === 401) return { ok: false, reason: 'provider_auth' };
     const text = await r.text().catch(() => '');
     if (BILLING_PATTERNS.some((re) => re.test(text))) return { ok: false, reason: 'provider_billing' };
     return { ok: true, unverified: true };
@@ -58,4 +63,4 @@ async function canTakePaidWork() {
   return result;
 }
 
-module.exports = { canTakePaidWork, _setFetch, BILLING_PATTERNS };
+module.exports = { canTakePaidWork, probe, _setFetch, BILLING_PATTERNS };
