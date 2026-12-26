@@ -89,6 +89,10 @@
     }
   ],
   "functions": {
+    "api/gateway-trial.js": {
+      "maxDuration": 800,
+      "includeFiles": "node_modules/{pdfkit,fontkit}/**"
+    },
     "api/get-navigator-submission.js": {
       "maxDuration": 300
     },
