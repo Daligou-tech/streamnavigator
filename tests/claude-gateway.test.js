@@ -104,6 +104,14 @@ test('no credit, a spent budget or a refused sign-in closes checkout', async () 
   assert.equal((await health.canTakePaidWork()).ok, true);
 });
 
+test('the gateway is checked even where no Anthropic key is set', async () => {
+  delete process.env.ANTHROPIC_API_KEY;
+  try {
+    health._setFetch(reply(402, '{}'));
+    assert.equal((await health.canTakePaidWork()).ok, false);
+  } finally { process.env.ANTHROPIC_API_KEY = 'old-key'; }
+});
+
 test('a missing identity token closes checkout instead of looking like a network error', async () => {
   claude._setGetToken(async () => { throw new Error('no token'); });
   health._setFetch(async (_, i) => reply(i.headers.get('authorization').trim() === 'Bearer' ? 401 : 200, '{}')());
