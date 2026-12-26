@@ -348,7 +348,7 @@
   // from the citation the Claude API attached to the source document during
   // the evidence pass — see api/_lib/hoa-engine.js — not from anything the
   // model typed into a report field. That is what lets hoa.html promise
-  // "every finding cites the page it came from" honestly.
+  // that findings cite the page they came from honestly.
   function truncateQuote(text, limit){
     if (text.length <= limit) return text;
     return text.slice(0, limit).replace(/\s+\S*$/, '') + '…';
