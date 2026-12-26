@@ -20,7 +20,7 @@
   var answers = {
     state: '', zip: '', tenure: null, householdSize: null, incomeBand: '',
     taxLiability: null, alreadyClaimed: null,
-    actionsDone: [], actionsPlanned: [], events: [],
+    actionsDone: [], actionsWhen: {}, actionsPlanned: [], events: [],
     utility: '', description: '',
   };
 
@@ -108,6 +108,47 @@
     });
   }
 
+  // The last 24 months, newest first, then "not sure".
+  function monthOptions() {
+    var now = new Date();
+    var out = [['', 'Choose…']];
+    for (var i = 0; i <= 24; i += 1) {
+      var d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      out.push([
+        d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'),
+        d.toLocaleString('en-US', { month: 'long', year: 'numeric' }),
+      ]);
+    }
+    return out.concat([['unsure', 'Not sure']]);
+  }
+
+  // One date per thing ticked as done. Several federal credits have ended, and
+  // the month is what decides whether finished work still counts.
+  function renderWhen() {
+    var box = el('q-when');
+    box.innerHTML = '';
+    answers.actionsDone.forEach(function (action) {
+      var row = document.createElement('div');
+      row.className = 'q';
+      var label = document.createElement('label');
+      label.htmlFor = 'when-' + action;
+      label.textContent = (action === 'ev-new' || action === 'ev-used'
+        ? 'When you signed and first paid for ' : 'When it was finished: ') + E.ACTION_LABELS[action];
+      var select = document.createElement('select');
+      select.id = 'when-' + action;
+      fillSelect(select, monthOptions());
+      select.value = answers.actionsWhen[action] || '';
+      select.addEventListener('change', function () {
+        answers.actionsWhen[action] = select.value;
+        render();
+      });
+      row.appendChild(label);
+      row.appendChild(select);
+      box.appendChild(row);
+    });
+    el('q-when-why').style.display = answers.actionsDone.length ? '' : 'none';
+  }
+
   function pairs(map, order) {
     return (order || Object.keys(map)).map(function (k) { return [k, map[k]]; });
   }
@@ -132,6 +173,7 @@
 
     var actionOrder = Object.keys(E.ACTION_LABELS);
     wireTicks('q-done', 'actionsDone', pairs(E.ACTION_LABELS, actionOrder), 'Nothing in the last two years');
+    el('q-done').addEventListener('change', renderWhen);
     wireTicks('q-planned', 'actionsPlanned', pairs(E.ACTION_LABELS, actionOrder), 'Nothing planned');
     wireTicks('q-events', 'events', pairs(E.EVENT_LABELS), 'None of these');
   }
@@ -153,7 +195,11 @@
       utility: answers.utility,
       description: answers.description,
     };
-    if (answers.actionsDone__answered) out.actionsDone = answers.actionsDone;
+    if (answers.actionsDone__answered) {
+      out.actionsDone = answers.actionsDone;
+      out.actionsWhen = {};
+      answers.actionsDone.forEach(function (x) { out.actionsWhen[x] = answers.actionsWhen[x]; });
+    }
     if (answers.events__answered) out.events = answers.events;
     out.actionsPlanned = answers.actionsPlanned__answered ? answers.actionsPlanned : [];
     return out;

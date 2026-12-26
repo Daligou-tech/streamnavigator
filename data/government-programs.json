@@ -1,9 +1,11 @@
 {
   "version": 1,
-  "asOf": "2026-09-19",
+  "asOf": "2026-12-26",
   "holdsCurrentAmounts": false,
-  "_what_this_is": "The gate catalogue behind /government-money. It holds what is DURABLE about each kind of program — who it is for, what it is gated on, which other programs it interacts with, and the office that can confirm it — and deliberately holds NO dollar amounts, percentages, caps, thresholds or deadlines. See _why_no_amounts.",
+  "_what_this_is": "The gate catalogue behind /government-money. It holds what is DURABLE about each kind of program — who it is for, what it is gated on, which other programs it interacts with, and the office that can confirm it — and deliberately holds NO dollar amounts, percentages, caps, thresholds or application deadlines. See _why_no_amounts. The one kind of date it does hold is the day a federal credit ENDED. See _ends.",
   "_why_no_amounts": "A held figure is a figure that goes stale silently. Amounts, caps, income thresholds and deadlines are exactly the facts that change every year, and a report that prints one from a file written in September is the same defect as a model reciting one from its training data — the audit's whole finding, moved from the prompt into a JSON file. What does NOT change on that timescale is that a credit against tax owed is useless to a household that owes none, that a renter cannot claim an owner's credit, that a rebate usually reduces the basis a federal credit is computed on, and that nine states have no individual income tax. Those are what this file holds, and they are enough to decide every line. The amount is then confirmed by the customer, at the authority named on the line. tests/government-money-engine.test.js fails if any entry ever acquires a number.",
+  "_ends": "Every federal program declares ends: null (nothing on irs.gov said it was ending when verified), or the last day it covers. This exists because the first version of this file held no dates at all, and so told customers planning a heat pump to come back for a credit that had already ended. on = the last day that counts. rule = the sentence the customer reads, including what has to happen by that day (finished, or acquired). source = where it was read. verified = when. reviewOn = the day this entry must be looked at again: for work we ask the date of, two years after it ended, when no answer the form offers can still qualify and the entry should go. scripts/check-program-expiry.js enforces all of it weekly.",
+
   "_confidence": "high = a long-standing, structurally stable feature of how this kind of program works. check = commonly true but varies by state, utility or year, and is written as likely-and-worth-confirming. Nothing in this file is written as settled fact about a specific current program.",
 
   "authorities": {
@@ -20,7 +22,7 @@
   },
 
   "capGroups": {
-    "fed-efficiency-annual": "A federal annual aggregate for efficiency work on the home envelope and systems. Several kinds of work share one yearly ceiling, so doing three of them in one year does not produce three ceilings — and splitting work across a year boundary can produce two.",
+    "fed-efficiency-annual": "A federal annual aggregate for efficiency work on the home envelope and systems. Several kinds of work share one yearly ceiling, so doing three of them in one year does not produce three ceilings.",
     "fed-efficiency-heatpump": "A separate federal annual ceiling for heat-pump equipment, which does not share with the envelope group above."
   },
 
@@ -46,6 +48,13 @@
     {
       "id": "fed-efficiency-envelope",
       "scope": "federal",
+      "ends": {
+        "on": "2025-12-31",
+        "rule": "The IRS ended this credit for home energy work finished after December 31, 2025.",
+        "source": "https://www.irs.gov/newsroom/faqs-for-modification-of-sections-25c-25d-25e-30c-30d-45l-45w-and-179d-under-public-law-119-21-139-stat-72-july-4-2025-commonly-known-as-the-one-big-beautiful-bill-obbb",
+        "verified": "2026-12-26",
+        "reviewOn": "2028-01-01"
+      },
       "label": "Federal home energy efficiency credit — building envelope",
       "covers": "insulation, air sealing, exterior doors and windows",
       "tenure": ["own"],
@@ -62,6 +71,13 @@
     {
       "id": "fed-efficiency-heatpump",
       "scope": "federal",
+      "ends": {
+        "on": "2025-12-31",
+        "rule": "The IRS ended this credit for home energy work finished after December 31, 2025.",
+        "source": "https://www.irs.gov/newsroom/faqs-for-modification-of-sections-25c-25d-25e-30c-30d-45l-45w-and-179d-under-public-law-119-21-139-stat-72-july-4-2025-commonly-known-as-the-one-big-beautiful-bill-obbb",
+        "verified": "2026-12-26",
+        "reviewOn": "2028-01-01"
+      },
       "label": "Federal home energy efficiency credit — heat pumps",
       "covers": "air-source heat pumps and heat-pump water heaters",
       "tenure": ["own"],
@@ -78,6 +94,13 @@
     {
       "id": "fed-efficiency-systems",
       "scope": "federal",
+      "ends": {
+        "on": "2025-12-31",
+        "rule": "The IRS ended this credit for home energy work finished after December 31, 2025.",
+        "source": "https://www.irs.gov/newsroom/faqs-for-modification-of-sections-25c-25d-25e-30c-30d-45l-45w-and-179d-under-public-law-119-21-139-stat-72-july-4-2025-commonly-known-as-the-one-big-beautiful-bill-obbb",
+        "verified": "2026-12-26",
+        "reviewOn": "2028-01-01"
+      },
       "label": "Federal home energy efficiency credit — other systems",
       "covers": "efficient furnaces, air conditioners, conventional water heaters and electrical panel upgrades done as part of qualifying work",
       "tenure": ["own"],
@@ -94,6 +117,13 @@
     {
       "id": "fed-efficiency-audit",
       "scope": "federal",
+      "ends": {
+        "on": "2025-12-31",
+        "rule": "The IRS ended this credit for home energy work finished after December 31, 2025.",
+        "source": "https://www.irs.gov/newsroom/faqs-for-modification-of-sections-25c-25d-25e-30c-30d-45l-45w-and-179d-under-public-law-119-21-139-stat-72-july-4-2025-commonly-known-as-the-one-big-beautiful-bill-obbb",
+        "verified": "2026-12-26",
+        "reviewOn": "2028-01-01"
+      },
       "label": "Federal credit for a home energy audit",
       "covers": "a written home energy assessment by a qualified auditor",
       "tenure": ["own"],
@@ -110,6 +140,13 @@
     {
       "id": "fed-clean-energy",
       "scope": "federal",
+      "ends": {
+        "on": "2025-12-31",
+        "rule": "The IRS ended this credit for installations finished after December 31, 2025, even if they were paid for before then.",
+        "source": "https://www.irs.gov/newsroom/faqs-for-modification-of-sections-25c-25d-25e-30c-30d-45l-45w-and-179d-under-public-law-119-21-139-stat-72-july-4-2025-commonly-known-as-the-one-big-beautiful-bill-obbb",
+        "verified": "2026-12-26",
+        "reviewOn": "2028-01-01"
+      },
       "label": "Federal residential clean energy credit",
       "covers": "solar electric, solar water heating, battery storage, geothermal heat pumps and small wind",
       "tenure": ["own"],
@@ -126,6 +163,13 @@
     {
       "id": "fed-ev-new",
       "scope": "federal",
+      "ends": {
+        "on": "2025-09-30",
+        "rule": "The IRS ended this credit for vehicles acquired after September 30, 2025. Acquired means a signed, binding contract and a payment by that date, even if the vehicle was delivered later.",
+        "source": "https://www.irs.gov/newsroom/faqs-for-modification-of-sections-25c-25d-25e-30c-30d-45l-45w-and-179d-under-public-law-119-21-139-stat-72-july-4-2025-commonly-known-as-the-one-big-beautiful-bill-obbb",
+        "verified": "2026-12-26",
+        "reviewOn": "2027-10-01"
+      },
       "label": "Federal new clean vehicle credit",
       "covers": "a qualifying new plug-in or fuel-cell vehicle",
       "tenure": ["own", "rent"],
@@ -141,6 +185,13 @@
     {
       "id": "fed-ev-used",
       "scope": "federal",
+      "ends": {
+        "on": "2025-09-30",
+        "rule": "The IRS ended this credit for vehicles acquired after September 30, 2025. Acquired means a signed, binding contract and a payment by that date, even if the vehicle was delivered later.",
+        "source": "https://www.irs.gov/newsroom/faqs-for-modification-of-sections-25c-25d-25e-30c-30d-45l-45w-and-179d-under-public-law-119-21-139-stat-72-july-4-2025-commonly-known-as-the-one-big-beautiful-bill-obbb",
+        "verified": "2026-12-26",
+        "reviewOn": "2027-10-01"
+      },
       "label": "Federal used clean vehicle credit",
       "covers": "a qualifying used plug-in or fuel-cell vehicle bought from a dealer",
       "tenure": ["own", "rent"],
@@ -156,6 +207,13 @@
     {
       "id": "fed-ev-charger",
       "scope": "federal",
+      "ends": {
+        "on": "2026-06-30",
+        "rule": "The IRS ended this credit for chargers installed and ready to use after June 30, 2026.",
+        "source": "https://www.irs.gov/newsroom/faqs-for-modification-of-sections-25c-25d-25e-30c-30d-45l-45w-and-179d-under-public-law-119-21-139-stat-72-july-4-2025-commonly-known-as-the-one-big-beautiful-bill-obbb",
+        "verified": "2026-12-26",
+        "reviewOn": "2028-07-01"
+      },
       "label": "Federal credit for home EV charging equipment",
       "covers": "a charger installed at the home",
       "tenure": ["own", "rent"],
@@ -171,6 +229,7 @@
     {
       "id": "fed-child",
       "scope": "federal",
+      "ends": null,
       "label": "Federal child tax credit",
       "covers": "a qualifying child in the household",
       "requiresEvents": ["new-child"],
@@ -182,6 +241,7 @@
     {
       "id": "fed-childcare",
       "scope": "federal",
+      "ends": null,
       "label": "Federal child and dependent care credit",
       "covers": "care you paid for so that you could work or look for work",
       "requiresEvents": ["paid-childcare"],
@@ -193,6 +253,7 @@
     {
       "id": "fed-earned-income",
       "scope": "federal",
+      "ends": null,
       "label": "Federal earned income credit",
       "covers": "working households under an income ceiling that rises with household size",
       "refundable": true,
@@ -204,6 +265,7 @@
     {
       "id": "fed-education",
       "scope": "federal",
+      "ends": null,
       "label": "Federal education credits",
       "covers": "tuition and required expenses for higher education",
       "requiresEvents": ["tuition"],
@@ -215,6 +277,13 @@
     {
       "id": "fed-saver",
       "scope": "federal",
+      "ends": {
+        "on": "2026-12-31",
+        "rule": "From the 2027 tax year the Saver's Match replaces this credit for money paid into retirement plans and IRAs. Contributions to ABLE accounts still use the credit.",
+        "source": "https://www.irs.gov/pub/irs-drop/n-26-48.pdf",
+        "verified": "2026-12-26",
+        "reviewOn": "2027-04-16"
+      },
       "label": "Federal retirement savings contributions credit",
       "covers": "money you put into a retirement account, for lower- and middle-income households",
       "requiresTaxLiability": true,
@@ -226,13 +295,14 @@
     {
       "id": "fed-marketplace",
       "scope": "federal",
+      "ends": null,
       "label": "Health insurance marketplace premium assistance",
       "covers": "households buying their own health cover rather than getting it through an employer",
       "requiresEvents": ["bought-own-health-insurance"],
       "refundable": true,
-      "confidence": "high",
+      "confidence": "check",
       "authority": "marketplace",
-      "note": "Assistance is applied to the premium during the year and reconciled on the return, so income changes mid-year matter."
+      "note": "There is an upper income limit, set against the federal poverty line for your household size, and going over it can mean repaying all of the help you received. Assistance is applied to the premium during the year and reconciled on the return, so income changes mid-year matter."
     },
     {
       "id": "state-income-credit",
@@ -282,7 +352,8 @@
       "covers": "help with heating and cooling bills, and in many states with a crisis shut-off",
       "incomeBands": ["under-50k", "50-75k"],
       "confidence": "high",
-      "authority": "state-human-services"
+      "authority": "state-human-services",
+      "note": "Paid for by federal money that Congress renews each year, and it can run out partway through a season. Apply early and ask whether this year's funds are still open."
     },
     {
       "id": "state-first-home",

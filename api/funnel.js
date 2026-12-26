@@ -9,7 +9,8 @@
 const { getSupabaseAdmin, ALLOWED_PRODUCTS } = require('./_lib/supabaseAdmin');
 const { clientIp } = require('./_lib/rate-limit');
 
-const EVENTS = ['view', 'check_started', 'check_completed', 'check_unavailable', 'checkout'];
+const EVENTS = ['view', 'check_started', 'check_completed', 'check_unavailable', 'checkout', 'visitor_role'];
+const ROLES = ['buyer', 'agent', 'association', 'lender', 'attorney', 'other'];
 const PATH_RE = /^\/[a-z0-9-]{0,64}$/;
 const TAG_RE = /^[A-Za-z0-9._-]{1,64}$/;
 const HOST_RE = /^[a-z0-9.-]{1,100}$/;
@@ -46,7 +47,8 @@ function toRow(body) {
   const path = match(PATH_RE, body.path);
   if (!path) return null;
   const product = productFor(path);
-  if (!product && body.event !== 'view') return null;
+  const isRole = body.event === 'visitor_role';
+  if (isRole ? !ROLES.includes(body.visitor_role) : !product && body.event !== 'view') return null;
   return {
     event: body.event,
     path,
@@ -60,6 +62,7 @@ function toRow(body) {
     utm_content: match(TAG_RE, body.utm_content),
     internal: body.internal === true,
     submission_id: body.event === 'checkout' ? match(UUID_RE, body.submission_id) : null,
+    ...(isRole && { visitor_role: body.visitor_role }),
   };
 }
 

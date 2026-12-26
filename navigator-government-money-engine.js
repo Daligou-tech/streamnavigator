@@ -20,7 +20,7 @@
    model, nothing here reaches the network, and — the difference that matters
    on this product — nothing here states a dollar amount at all.
 
-   THE FOUR RULES THAT MATTER MOST are not the ones that find money. They are
+   THE FIVE RULES THAT MATTER MOST are not the ones that find money. They are
    the ones that refuse to:
 
      D1  A credit against tax you do not owe is worth nothing. A household
@@ -34,8 +34,11 @@
      D5  Whoever sold the solar, the EV or the heat pump almost certainly
          mentioned the headline credit at the time. Those come back as
          "confirm you already claimed this", not as a discovery.
+     D8  A credit that has ended is not money. Work counts only if it was
+         done by the credit's last day, so the form asks when each thing was
+         done, and work still being planned rules the line out.
 
-   In all four, the obvious read of the customer's answers points at the
+   In all five, the obvious read of the customer's answers points at the
    answer that leaves them worse off — told about money they will not get, or
    told to count the same money twice. So they are implemented as a pass that
    can only ever LOWER a verdict, never raise one, and
@@ -196,6 +199,9 @@
   // thing standing between a customer and a charge, so it must not be able to
   // fail because a JSON fetch did.
   //
+  // Everything ticked as done also needs a month, or an explicit "not sure":
+  // several federal credits have ended, and the date is what decides them.
+  //
   // Five answers are required and two lists must be present-but-may-be-empty.
   // The distinction matters: an empty list we were given is the answer "none",
   // and an absent one is a question nobody asked. The report says different
@@ -207,6 +213,9 @@
     ['incomeBand', 'roughly what the household earns'],
     ['taxLiability', 'whether you expect to owe federal income tax'],
   ];
+
+  const WHEN_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+  function isWhen(v) { return v === 'unsure' || WHEN_RE.test(String(v || '')); }
 
   function normalizeState(raw) {
     const s = String(raw || '').trim();
@@ -267,6 +276,12 @@
 
     // Present-but-empty is a valid answer; absent is not.
     if (!Array.isArray(f.actionsDone)) { missing.push('actionsDone'); wanted.push('what you have bought or installed recently (tick "nothing" if none)'); }
+    const undated = (Array.isArray(f.actionsDone) ? f.actionsDone : [])
+      .filter((x) => !isWhen((f.actionsWhen || {})[x]));
+    if (undated.length) {
+      missing.push('actionsWhen');
+      wanted.push(`when you had ${undated.map((x) => ACTION_LABELS[x] || x).join(' and ')} done (or "not sure")`);
+    }
     if (!Array.isArray(f.events)) { missing.push('events'); wanted.push('what has changed for the household (tick "nothing" if none)'); }
 
     if (missing.length) {
@@ -286,6 +301,9 @@
 
   function normalize(formData) {
     const f = formData || {};
+    const done = uniq(Array.isArray(f.actionsDone) ? f.actionsDone : []);
+    const when = {};
+    for (const x of done) when[x] = isWhen((f.actionsWhen || {})[x]) ? f.actionsWhen[x] : 'unsure';
     return {
       state: normalizeState(f.state),
       zip: String(f.zip || '').trim() || null,
@@ -294,7 +312,8 @@
       incomeBand: INCOME_BANDS.indexOf(f.incomeBand) !== -1 ? f.incomeBand : 'prefer-not-say',
       taxLiability: LIABILITY.indexOf(f.taxLiability) !== -1 ? f.taxLiability : 'unsure',
       alreadyClaimed: CLAIMED.indexOf(f.alreadyClaimed) !== -1 ? f.alreadyClaimed : 'unsure',
-      done: uniq(Array.isArray(f.actionsDone) ? f.actionsDone : []),
+      done,
+      when,
       planned: uniq(Array.isArray(f.actionsPlanned) ? f.actionsPlanned : []),
       events: uniq(Array.isArray(f.events) ? f.events : []),
       utility: String(f.utility || '').trim() || null,
@@ -304,10 +323,14 @@
 
   /* ------------------------------------------------------- Stage 1 — the gate */
 
-  function gate(p, a, cat) {
+  const names = (actions) => actions.map((x) => ACTION_LABELS[x] || x).join(' and ');
+
+  function gate(p, a, cat, today) {
     const blockers = [];
     const reasons = [];
     const unknowns = [];
+    const cautions = [];
+    let counted = [];
     let futureOnly = null;
 
     if (p.tenure && p.tenure.indexOf(a.tenure) === -1) {
@@ -334,18 +357,46 @@
     if (Array.isArray(p.qualifyingActions) && p.qualifyingActions.length) {
       const done = intersect(p.qualifyingActions, a.done);
       const planned = intersect(p.qualifyingActions, a.planned);
-      if (done.length) {
+
+      /* D8 — a credit that has ended covers only what was done in time.
+         Months are enough: every end date we hold is the last day of one. */
+      const lastMonth = p.ends ? p.ends.on.slice(0, 7) : null;
+      const late = lastMonth ? done.filter((x) => a.when[x] !== 'unsure' && a.when[x] > lastMonth) : [];
+      const undated = lastMonth ? done.filter((x) => a.when[x] === 'unsure') : [];
+      const plannedTooLate = p.ends && today > p.ends.on ? planned : [];
+      const doneInTime = done.filter((x) => late.indexOf(x) === -1);
+      const plannedInTime = plannedTooLate.length ? [] : planned;
+      const tooLate = uniq(late.concat(plannedTooLate));
+      counted = uniq(doneInTime.concat(plannedInTime));
+
+      if (doneInTime.length) {
         reasons.push({
           code: 'qualifying-work-done',
-          actions: done,
-          say: `You told us you had ${done.map((x) => ACTION_LABELS[x] || x).join(' and ')} done.`,
+          actions: doneInTime,
+          say: `You told us you had ${names(doneInTime)} done.`,
         });
-      } else if (planned.length) {
-        futureOnly = planned;
+        if (undated.length) {
+          unknowns.push({
+            code: 'D8-undated',
+            say: `You were not sure when you had ${names(undated)} done, and that date decides whether it counts. `
+              + 'Find it on the invoice or contract first.',
+          });
+        }
+      } else if (plannedInTime.length) {
+        futureOnly = plannedInTime;
+      } else if (tooLate.length) {
+        blockers.push({
+          code: 'D8-ended',
+          say: `${p.ends.rule} On what you told us, that rules out ${names(tooLate)}.`,
+        });
       } else {
         blockers.push({ code: 'no-qualifying-purchase', say: 'Nothing you told us about falls into what this covers.' });
       }
+      if (counted.length && tooLate.length) {
+        cautions.push({ code: 'D8-partly', say: `Leave ${names(tooLate)} out of this one: too late to count.` });
+      }
     }
+    if (p.ends && !blockers.length) cautions.unshift({ code: 'D8', say: p.ends.rule });
 
     if (Array.isArray(p.requiresEvents) && p.requiresEvents.length) {
       const hit = intersect(p.requiresEvents, a.events);
@@ -383,16 +434,26 @@
     if (blockers.length) {
       verdict = Verdict.RULED_OUT;
     } else if (futureOnly) {
-      verdict = Verdict.NOT_NOW;
-      revisit = {
-        when: `when the ${futureOnly.map((x) => ACTION_LABELS[x] || x).join(' and ')} work is finished and paid for`,
-        on: null,
-        why: 'These are claimed for the year the work is finished, not the year you decide to do it.',
-      };
+      if (p.requiresTaxLiability) {
+        verdict = Verdict.NOT_NOW;
+        revisit = {
+          when: `when the work on ${names(futureOnly)} is finished and paid for`,
+          on: null,
+          why: 'These are claimed for the year the work is finished, not the year you decide to do it.',
+        };
+      } else {
+        // Not a tax credit, so there is no return to wait for: the time to ask
+        // is before the work is agreed, not after.
+        verdict = Verdict.CHECK;
+        cautions.push({
+          code: 'ask-first',
+          say: 'Ask before you sign for the work. Some programs have to approve it first, or cover only certain equipment.',
+        });
+      }
       reasons.push({
         code: 'planned-work',
         actions: futureOnly,
-        say: `You told us you are planning ${futureOnly.map((x) => ACTION_LABELS[x] || x).join(' and ')}.`,
+        say: `You told us you are planning ${names(futureOnly)}.`,
       });
     } else if (unknowns.length || incomeScreen || p.confidence === 'check') {
       verdict = Verdict.CHECK;
@@ -411,7 +472,8 @@
       blockers,
       unknowns,
       revisit,
-      cautions: [],
+      counted,
+      cautions,
       sharesCapWith: [],
       stackingWith: [],
       amountGovernedBy: null,
@@ -458,7 +520,42 @@
          about a credit, and exactly the household for whom it is worth nothing
          if they owe nothing. */
       const nonRefundable = p.requiresTaxLiability && !p.refundable && !p.partiallyRefundable;
-      if (nonRefundable && a.taxLiability === 'no') {
+
+      // The form asks about THIS year's tax. Work done in an earlier year goes
+      // on that year's return, so this year's answer cannot settle it.
+      const doneMonths = intersect(line.counted, a.done).map((x) => a.when[x]);
+      const earlierYear = doneMonths.length > 0
+        && !doneMonths.some((m) => m.slice(0, 4) === String(today).slice(0, 4));
+      if (nonRefundable && earlierYear) {
+        line.cautions.push({
+          code: 'D1-earlier-year',
+          say: 'This goes on the return for the year the work was finished (for a vehicle, the year '
+            + `you took delivery), ${doneMonths.indexOf('unsure') === -1 ? 'not this year\'s' : 'which may not be this year\'s'}. `
+            + 'If that return was filed without it, ask your tax preparer about amending it, and ask '
+            + 'soon, because there is a time limit.',
+        });
+      }
+
+      if (nonRefundable && a.taxLiability === 'no' && earlierYear) {
+        demote(line, Verdict.CHECK, {
+          code: 'D1',
+          say: 'This reduces federal tax owed. You told us you expect to owe none this year, but what '
+            + 'counts here is whether you owed any for the year the work was done. If you did not, it '
+            + `was worth nothing that year${p.carryforward ? ', though unused amounts of this credit can carry forward' : ''}.`,
+        });
+      } else if (nonRefundable && a.taxLiability === 'no' && p.ends) {
+        // Ended or ending, so "come back in a year you owe tax" would be wrong.
+        if (line.counted.length) {
+          line.blockers.push({
+            code: 'D1-ended',
+            say: 'This reduces federal tax owed, and you told us you expect to owe none this year. '
+              + `${p.ends.rule} So there is no later year to use it in.`,
+          });
+          demote(line, Verdict.RULED_OUT);
+          continue;
+        }
+        demote(line, Verdict.CHECK, { code: 'D1', say: 'This reduces federal tax owed, and you told us you expect to owe none this year, so it is worth nothing to you for this year.' });
+      } else if (nonRefundable && a.taxLiability === 'no') {
         if (p.carryforward) {
           demote(line, Verdict.CHECK, {
             code: 'D1-carryforward',
@@ -570,8 +667,7 @@
           code: 'D3',
           say: `This shares one annual ceiling with ${line.sharesCapWith.length} other line`
             + `${line.sharesCapWith.length === 1 ? '' : 's'} on your shortlist. Doing several `
-            + 'pieces of work in one year does not give you several ceilings — and splitting '
-            + 'them across 1 January can give you two.',
+            + 'pieces of work in one year does not give you several ceilings.',
         });
       }
     }
@@ -584,10 +680,9 @@
     const utility = live.filter((l) => byId.get(l.id) && byId.get(l.id).reducesFederalBasis);
     for (const fed of federal) {
       for (const util of utility) {
-        const shared = intersect(
-          intersect((byId.get(fed.id).qualifyingActions || []), (byId.get(util.id).qualifyingActions || [])),
-          a.done.concat(a.planned),
-        );
+        // counted, not everything ticked: work too late for the federal credit
+        // has no federal credit for a rebate to reduce.
+        const shared = intersect(fed.counted, util.counted);
         if (!shared.length) continue;
         stacking.push({ federal: fed.id, utility: util.id, actions: shared });
         const say = `A rebate from your utility on ${shared.map((x) => ACTION_LABELS[x] || x).join(' and ')} `
@@ -606,60 +701,8 @@
 
   /* -------------------------------------------------- Stage 3 — the time pass */
 
-  function nextJanuaryFirst(today) {
-    const d = new Date(today);
-    const year = isNaN(d) ? new Date().getFullYear() : d.getFullYear();
-    return `${year + 1}-01-01`;
-  }
-
-  function timePass(state, a, cat, today) {
-    const { lines, sharedCaps } = state;
-
-    // Work already planned inside a group that is also being claimed this
-    // year is the single most actionable dated thing this product can say.
-    for (const cap of sharedCaps) {
-      const members = lines.filter((l) => cap.ids.indexOf(l.id) !== -1);
-      const claimingNow = members.filter((l) => l.verdict === Verdict.CLAIM || l.verdict === Verdict.CHECK);
-      if (claimingNow.length < 2) continue;
-      for (const line of claimingNow) {
-        line.cautions.push({
-          code: 'T1',
-          say: `If any of this work is not finished yet, finishing it after ${nextJanuaryFirst(today)} `
-            + 'puts it against next year\'s ceiling instead of this one. Where the cap binds, that is '
-            + 'the difference between claiming once and claiming twice.',
-          revisitOn: nextJanuaryFirst(today),
-        });
-      }
-    }
-
-    // Planned work that lands in a ceiling the customer is ALREADY using this
-    // year. T1 above only fires when two lines in one group are both live, so
-    // it misses the commonest case by far: one thing claimed this year, one
-    // thing booked for the spring, same ceiling. That is the single most
-    // valuable dated sentence this product can produce, and it was falling
-    // through.
-    if (a.planned.length) {
-      const byId = new Map(cat.programs.map((p) => [p.id, p]));
-      const plannedGroups = new Set();
-      for (const p of cat.programs) {
-        if (!p.capGroup) continue;
-        if (intersect(p.qualifyingActions || [], a.planned).length) plannedGroups.add(p.capGroup);
-      }
-      for (const line of lines) {
-        const p = byId.get(line.id);
-        if (!p || !p.capGroup || !plannedGroups.has(p.capGroup)) continue;
-        if (line.verdict !== Verdict.CLAIM && line.verdict !== Verdict.CHECK) continue;
-        if (line.cautions.some((c) => c.code === 'T1' || c.code === 'T3')) continue;
-        line.cautions.push({
-          code: 'T3',
-          say: 'You told us more work of this kind is planned, and it shares this line\'s annual '
-            + `ceiling. Finishing that work on or after ${nextJanuaryFirst(today)} puts it against `
-            + 'next year\'s ceiling instead of this one. Where the cap binds, scheduling is worth '
-            + 'more than anything else on this report.',
-          revisitOn: nextJanuaryFirst(today),
-        });
-      }
-    }
+  function timePass(state) {
+    const { lines } = state;
 
     // A NOT_NOW without a date or a named event is not actionable, and the
     // date is the product. It cannot be constructed without one: anything that
@@ -699,9 +742,9 @@
     if (!suff.sufficient || suff.legacy) return null;
 
     const a = normalize(formData);
-    const gated = cat.programs.map((p) => gate(p, a, cat));
+    const gated = cat.programs.map((p) => gate(p, a, cat, when));
     const safe = dontCount(gated, a, cat, when);
-    const timed = timePass(safe, a, cat, when);
+    const timed = timePass(safe);
     const lines = timed.lines;
 
     const of = (v) => lines.filter((l) => l.verdict === v);
@@ -817,6 +860,6 @@
     load, catalogue, isLoaded,
     checkSufficiency, normalize,
     analyze, buildSnapshot, compareWithPrior, storableVerdicts,
-    _internal: { gate, dontCount, timePass, demote, nextJanuaryFirst, monthsBetween },
+    _internal: { gate, dontCount, timePass, demote, monthsBetween },
   };
 }));

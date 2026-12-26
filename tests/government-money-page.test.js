@@ -109,12 +109,24 @@ test('the checkout gate does not depend on the catalogue fetch', () => {
 });
 
 test('every question the engine requires is a control on the page', () => {
-  for (const id of ['q-state', 'q-tenure', 'q-size', 'q-income', 'q-liability', 'q-done', 'q-events']) {
+  for (const id of ['q-state', 'q-tenure', 'q-size', 'q-income', 'q-liability', 'q-done', 'q-when', 'q-events']) {
     assert.ok(PAGE.includes(`id="${id}"`), `the engine requires an answer the page has no control for: ${id}`);
   }
   // And the one that decides whether half the shortlist is worth anything is
   // asked in so many words, not implied.
   assert.match(VISIBLE, /expect to owe federal income tax/i);
+});
+
+test('the page asks when finished work was done and sends the answer', () => {
+  // Without it a finished heat pump and an ended credit cannot be told apart.
+  assert.match(INTAKE_JS, /out\.actionsWhen\[x\] = answers\.actionsWhen\[x\]/);
+  assert.match(VISIBLE, /the month decides whether finished work still counts/);
+});
+
+test('the page and the prompt never tell anyone to time work around an ended credit', () => {
+  assert.equal(/next year(?:&rsquo;|'|’)s ceiling/i.test(VISIBLE), false);
+  const engine = fs.readFileSync(path.join(ROOT, 'api', '_lib', 'navigator-engine.js'), 'utf8');
+  assert.match(engine, /NEVER SUGGEST AN ENDED CREDIT FOR NEW WORK/);
 });
 
 /* ------------------------------------------- the claims that had none behind */
@@ -209,14 +221,14 @@ test('every promise on the page is one the prompt requires', () => {
     + 'reads as money the customer is going to receive');
 });
 
-test('the four rules the page sells are the four the engine runs', () => {
-  // Sold on the page as D1, D3, D4, D5. If a rule is renamed or removed, the
+test('the five rules the page sells are the five the engine runs', () => {
+  // Sold on the page as D1, D3, D4, D5, D8. If a rule is renamed or removed, the
   // page is selling something that no longer exists.
-  for (const code of ['D1', 'D3', 'D4', 'D5']) {
+  for (const code of ['D1', 'D3', 'D4', 'D5', 'D8']) {
     assert.ok(VISIBLE.indexOf(`>${code}<`) !== -1, `the page no longer names rule ${code}`);
   }
   const src = fs.readFileSync(path.join(ROOT, 'navigator-government-money-engine.js'), 'utf8');
-  for (const code of ['D1', 'D3', 'D4', 'D5']) {
+  for (const code of ['D1', 'D3', 'D4', 'D5', 'D8']) {
     assert.ok(new RegExp(`code: '${code}`).test(src),
       `the page sells rule ${code} and the engine does not emit it`);
   }

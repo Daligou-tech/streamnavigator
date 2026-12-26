@@ -93,7 +93,7 @@
 .gate li:last-child{margin-bottom:0}
 .gate b{color:var(--flag)}
 
-/* The four rules that refuse. */
+/* The five rules that refuse. */
 .wontcount{display:grid;grid-template-columns:1fr;border:1px solid var(--rule);max-width:820px;
   margin-bottom:26px}
 .wontcount div{padding:14px 16px;border-bottom:1px solid var(--rule-soft)}
@@ -134,7 +134,7 @@
     <div class="ledger" aria-label="Example line from a shortlist">
       <div class="ledger-head"><b>One line, as it appears</b><span>on the shortlist</span></div>
       <div class="row"><span class="lbl">Federal efficiency credit &mdash; heat pumps</span><span class="amt">on your list</span></div>
-      <div class="note"><b>Why you.</b> You own your home and told us a heat pump was installed.</div>
+      <div class="note"><b>Why you.</b> You own your home and told us a heat pump was finished in October 2025. The credit ended for work finished after December 31, 2025, so yours was in time.</div>
       <div class="note hit"><b>Before you count it.</b> A rebate from your utility on the same equipment usually reduces the cost the federal credit is worked out on. Apply for the utility rebate first, then work the credit out on what you were left paying.</div>
       <div class="src">The amount is a percentage of what you actually spent, up to an annual ceiling. We hold no current figures and will not estimate one &mdash; confirm it in the IRS guidance for residential energy credits.</div>
       <div class="ledger-foot">2 on the shortlist &middot; 5 to confirm &middot; 21 ruled out</div>
@@ -147,7 +147,7 @@
     <h2>How it works</h2>
     <p class="sec-intro">You see what we found before you decide whether to buy the report.</p>
     <ol class="steps">
-      <li><h3>Answer nine questions</h3><p>Where you live, own or rent, household size, income band, whether you expect to owe federal income tax, what you have had done, what you are planning, and what has changed. About two minutes.</p></li>
+      <li><h3>Answer nine questions</h3><p>Where you live, own or rent, household size, income band, whether you expect to owe federal income tax, what you have had done and when, what you are planning, and what has changed. About two minutes.</p></li>
       <li><h3>Get your free scorecard<span class="free-tag">free</span></h3><p>How many of the twenty-eight programs your answers point at, how many are ruled out, and whether any of them interact &mdash; worked out in your browser before anything is sent anywhere.</p></li>
       <li><h3>Decide before buying the report</h3><p>If the scorecard finds nothing, you will know that for free. One flat price either way.</p></li>
       <li><h3>Get the shortlist</h3><p>Every line named, with why your answers point at it, what would rule you out, what governs the amount, the interactions that stop two programs adding up, and the office that can confirm it.</p></li>
@@ -159,19 +159,20 @@
 <section id="refuse">
   <div class="wrap">
     <h2>What it refuses to do</h2>
-    <p class="sec-intro">These four rules are the reason to trust the rest of it. Each one is a way a confident-sounding report leaves a household worse off, and each is enforced by code that can only ever <em>remove</em> a line from your shortlist &mdash; never add one. <a href="https://github.com/Daligou-tech/streamnavigator/blob/main/tests/government-money-engine.test.js">The test enumerates every combination of answers you can give</a> and checks that not one escapes.</p>
+    <p class="sec-intro">These five rules are the reason to trust the rest of it. Each one is a way a confident-sounding report leaves a household worse off, and each is enforced by code that can only ever <em>remove</em> a line from your shortlist &mdash; never add one. <a href="https://github.com/Daligou-tech/streamnavigator/blob/main/tests/government-money-engine.test.js">The test enumerates every combination of answers you can give</a> and checks that not one escapes.</p>
 
     <div class="wontcount">
       <div><b><span class="cid">D1</span>A credit against tax you do not owe</b><span>Most of the large residential credits reduce what you owe rather than paying out. In a year you owe nothing they are worth nothing &mdash; and that is the case where the obvious answer is most wrong, because a household that has just spent thousands on a heat pump is exactly the one most pleased to hear about a credit. If you tell us you expect no federal tax, no non-refundable credit reaches your shortlist.</span></div>
-      <div><b><span class="cid">D3</span>One annual ceiling, counted twice</b><span>Several kinds of efficiency work share a single yearly cap. Three jobs in one year is one ceiling, not three. Where two of your lines share one, both say so &mdash; and if more work is planned, the report tells you the date after which it would count against next year&rsquo;s ceiling instead.</span></div>
+      <div><b><span class="cid">D3</span>One annual ceiling, counted twice</b><span>Several kinds of efficiency work share a single yearly cap. Three jobs in one year is one ceiling, not three. Where two of your lines share one, both say so.</span></div>
       <div><b><span class="cid">D4</span>A rebate and a credit, added together</b><span>A utility rebate usually reduces the cost a federal credit is calculated on, so the two do not add up. Where both touch the same purchase, both lines carry the order to work them out in.</span></div>
       <div><b><span class="cid">D5</span>A discovery your installer already made</b><span>Whoever sold you the solar, the EV or the heat pump almost certainly mentioned the credit at the time. Those come back as &ldquo;confirm you already claimed this&rdquo;, because telling you what you already know is not worth $39.</span></div>
+      <div><b><span class="cid">D8</span>A credit that has already ended</b><span>The federal credits for home energy work, solar and electric vehicles have ended. Work done in time can still be claimed, and new work cannot. We ask when each thing was done, check it against the end date the IRS published, and never tell you to come back for a credit that is gone.</span></div>
     </div>
 
     <h3 style="margin-bottom:10px">And the thing it holds no opinion about at all</h3>
     <div class="limits">
       <ul>
-        <li><strong>How much you will get.</strong> The catalogue behind this report holds who each program is for, what it is gated on, which programs it interacts with, and the office that administers it. It holds <strong>no dollar amounts, no percentages, no caps, no income thresholds and no deadlines</strong> &mdash; on purpose, because those are exactly the facts that go stale silently, and a figure quoted from a file written last September is no better than one half-remembered. Every line tells you what governs the amount and where to get today&rsquo;s version of it.</li>
+        <li><strong>How much you will get.</strong> The catalogue behind this report holds who each program is for, what it is gated on, which programs it interacts with, and the office that administers it. It holds <strong>no dollar amounts, no percentages, no caps, no income thresholds and no application deadlines</strong> &mdash; on purpose, because those are exactly the facts that go stale silently, and a figure quoted from a file written last September is no better than one half-remembered. The one kind of date it does hold is the day a federal credit ended, taken from irs.gov. Every line tells you what governs the amount and where to get today&rsquo;s version of it.</li>
       </ul>
     </div>
   </div>
@@ -180,22 +181,23 @@
 <section id="sample">
   <div class="wrap">
     <h2>A sample report</h2>
-    <p class="sec-intro">The structure, from a household that owns its home in a state with an income tax, had a heat pump and insulation put in, and is planning windows.</p>
+    <p class="sec-intro">The structure, from a household that owns its home in a state with an income tax, had a heat pump and insulation finished in autumn 2025, and is planning windows.</p>
 
     <div class="col">
       <div class="finding">
         <div class="finding-h"><h3>Federal efficiency credit &mdash; heat pumps</h3><span class="amt">on your shortlist</span></div>
-        <p>You own your home and told us a heat pump was installed.</p>
+        <p>You own your home and told us a heat pump was finished in October 2025. The IRS ended this credit for work finished after December 31, 2025, so yours was in time.</p>
+        <p class="basis">It goes on your 2025 return. If that was filed without it, ask your tax preparer about amending it.</p>
         <p class="basis">The amount is a percentage of what you actually spent, up to an annual ceiling. <strong>A utility rebate on the same equipment usually reduces the cost this is worked out on</strong> &mdash; apply for the rebate first, then work this out on what you were left paying.</p>
         <p class="basis">Whoever sold you the heat pump very likely mentioned this credit at the time. Check your paperwork before treating it as new.</p>
-        <p class="cite">Confirm with the IRS guidance for residential energy credits &middot; rules D2, D4, D5</p>
+        <p class="cite">Confirm with the IRS guidance for residential energy credits &middot; rules D2, D4, D5, D8</p>
       </div>
 
       <div class="finding">
         <div class="finding-h"><h3>Federal efficiency credit &mdash; building envelope</h3><span class="amt">on your shortlist</span></div>
-        <p>You told us insulation was put in, and that windows are planned.</p>
-        <p class="basis">This shares one annual ceiling with the other envelope work on your list. <strong>Finishing the windows on or after 1 January puts them against next year&rsquo;s ceiling instead of this one.</strong> Where the cap binds, that scheduling is worth more than anything else on this report.</p>
-        <p class="cite">Confirm with the IRS guidance for residential energy credits &middot; rules D2, D3, T3</p>
+        <p>You told us insulation was finished in November 2025, and that windows are planned.</p>
+        <p class="basis"><strong>Leave the windows out of this one.</strong> The credit ended for work finished after December 31, 2025, so only the insulation counts. If a window company offers you this credit as a reason to buy, it is gone.</p>
+        <p class="cite">Confirm with the IRS guidance for residential energy credits &middot; rules D2, D4, D8</p>
       </div>
 
       <div class="finding">
@@ -286,12 +288,14 @@
             <label>Bought or installed in the last two years</label>
             <div class="ticks" id="q-done"></div>
             <p class="why">Tick nothing if there was nothing. An empty answer is an answer; a skipped question is not.</p>
+            <div class="qgrid" id="q-when" style="margin-top:12px"></div>
+            <p class="why" id="q-when-why" style="display:none">Several federal credits have ended, so the month decides whether finished work still counts. It is on your invoice or contract.</p>
           </div>
 
           <div class="q" style="margin-bottom:16px">
             <label>Planning in the next twelve months</label>
             <div class="ticks" id="q-planned"></div>
-            <p class="why">This is what produces the dated lines &mdash; the ones telling you when to finish the work.</p>
+            <p class="why">So the report can say what to ask your utility before you sign, and which federal credits have already ended.</p>
           </div>
 
           <div class="q" style="margin-bottom:16px">
@@ -408,14 +412,14 @@
   <div class="wrap">
     <h2>Questions</h2>
     <div class="col">
-      <details><summary>Why can&rsquo;t I just search for this myself?</summary><div class="body">You can, and for one specific program you probably should. What takes the time is the other direction &mdash; working out which of dozens of programs are even worth reading about, given that you rent, or that you will owe no federal tax this year, or that you have already used this year&rsquo;s ceiling, or that your state has no income tax for a credit to sit on. That narrowing is what you are buying, and the report shows its working: every program ruled out, with the fact that ruled it out. The confirming you still do yourself, and every line tells you where.</div></details>
+      <details><summary>Why can&rsquo;t I just search for this myself?</summary><div class="body">You can, and for one specific program you probably should. What takes the time is the other direction &mdash; working out which of dozens of programs are even worth reading about, given that you rent, or that you will owe no federal tax this year, or that a credit ended before your work was finished, or that your state has no income tax for a credit to sit on. That narrowing is what you are buying, and the report shows its working: every program ruled out, with the fact that ruled it out. The confirming you still do yourself, and every line tells you where.</div></details>
       <details><summary>Will you tell me exactly how much I&rsquo;ll get?</summary><div class="body">No, and anyone who does is guessing. Most of these figures are ceilings computed from what you actually spent; several are credits against tax owed, which are worth nothing to a household that owes nothing; and a utility rebate often reduces the amount a federal credit is calculated on. The catalogue behind this report holds no figures at all, on purpose &mdash; so the report cannot state one even by accident. It tells you which programs apply, what governs the amount, and where to compute it.</div></details>
-      <details><summary>How current is this?</summary><div class="body">The catalogue is dated, and your report prints the date it was last reviewed. What it holds is the durable part &mdash; who a program is for, what it is gated on, which programs interact, and who administers it &mdash; which changes on a timescale of years. Amounts, caps, thresholds and deadlines change every year, so we hold none of them and send you to the authority instead. If the catalogue is ever more than eighteen months old, every line in your report is automatically downgraded to &ldquo;worth checking&rdquo; and says why.</div></details>
+      <details><summary>How current is this?</summary><div class="body">The catalogue is dated, and your report prints the date it was last reviewed. What it holds is the durable part &mdash; who a program is for, what it is gated on, which programs interact, and who administers it &mdash; which changes on a timescale of years. Amounts, caps, thresholds and application deadlines change every year, so we hold none of them and send you to the authority instead. Where Congress has ended a federal credit, we hold the end date the IRS published and check your work against it. If the catalogue is ever more than eighteen months old, every line in your report is automatically downgraded to &ldquo;worth checking&rdquo; and says why.</div></details>
       <details><summary>Do you file the claims for me?</summary><div class="body">No &mdash; you get the line, the reasoning and the office to take it to, but you, or your tax preparer, submit the actual claim. We never contact an agency or a utility on your behalf.</div></details>
       <details><summary>Why do you insist on knowing my state?</summary><div class="body">Because federal programs are the same everywhere and everything else is not. It is also one of the few genuinely decisive facts we hold: eight states have no broad individual income tax, so for a household in one of them a state income-tax credit is ruled out outright rather than hedged. A ZIP code helps too &mdash; it tells us which utility territory you are in.</div></details>
       <details><summary>What if I don&rsquo;t qualify for anything?</summary><div class="body">You will know before you pay &mdash; the scorecard shows it free. What the report gives you then is all twenty-eight programs named and the specific fact that rules each one out. And if nothing at all comes back &mdash; no shortlist and nothing even worth confirming &mdash; the charge is refunded automatically, you keep the report, and you do not have to ask: the engine knows the shortlist was empty, so the refund is queued the moment the report is written. If what does come back turns out not to be worth acting on, that is a judgement call rather than something we can detect, so reply to the delivery email and we refund it in full.</div></details>
       <details><summary>What if I come back next year?</summary><div class="body">Each report is its own $39 and there is no subscription. But if you buy a second one under the same email, it is compared against your first: the report leads with what <em>opened</em> since then &mdash; you bought the house, the work got finished, the household changed &mdash; and what closed. That comparison is the only honest basis for telling somebody to look at something again, and a cold report can never make it.</div></details>
-      <details><summary>Does this cover anything besides energy?</summary><div class="body">Yes &mdash; property tax relief, first-home assistance, childcare, education, retirement saving, health insurance premium help, and assistance programs gated on income and household size. Energy is simply where the most money has been recently, which is why it comes up most.</div></details>
+      <details><summary>Does this cover anything besides energy?</summary><div class="body">Yes &mdash; property tax relief, first-home assistance, childcare, education, retirement saving, health insurance premium help, and assistance programs gated on income and household size. Several federal energy credits have now ended, so for work you are only planning, state, county and utility programs matter more.</div></details>
     </div>
   </div>
 </section>
@@ -433,7 +437,7 @@
 
 <footer>
   <div class="wrap">
-    <p class="disc">Automated research for informational purposes only. Not legal, tax or financial advice. Government Money Finder does not file, submit or apply for anything on your behalf &mdash; you make every claim yourself. The catalogue behind each report holds eligibility conditions and administering authorities only; it holds no dollar amounts, caps, thresholds or deadlines, and we do not look them up. Program eligibility, availability, amounts and deadlines are determined solely by the issuing government agency or utility, change without notice, and must be confirmed with the authority named on each line before you act on it.</p>
+    <p class="disc">Automated research for informational purposes only. Not legal, tax or financial advice. Government Money Finder does not file, submit or apply for anything on your behalf &mdash; you make every claim yourself. The catalogue behind each report holds eligibility conditions and administering authorities only; it holds no dollar amounts, caps, thresholds or application deadlines, and we do not look them up. The only dates it holds are the days certain federal credits ended. Program eligibility, availability, amounts and deadlines are determined solely by the issuing government agency or utility, change without notice, and must be confirmed with the authority named on each line before you act on it.</p>
     <div class="foot-links">
       <a href="/">All Navigators</a>
       <a href="/hoa">HOA document review</a>
