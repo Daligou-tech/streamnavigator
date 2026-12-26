@@ -1,5 +1,7 @@
 'use strict';
 
+const { claudeFetch } = require('./claude');
+
 // Reading a registration certificate the landlord uploaded.
 //
 // The intake asks for a registration expiry date because two things depend on
@@ -135,7 +137,7 @@ function applyLicences(properties, licences) {
 async function extractLandlordLicences(apiKey, contentBlocks) {
   if (!apiKey || !Array.isArray(contentBlocks) || !contentBlocks.length) return { licences: [], unreadable: [] };
 
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
+  const response = await claudeFetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',

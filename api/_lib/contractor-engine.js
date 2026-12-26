@@ -47,6 +47,7 @@
 // Variables). Nothing here ever sends that key to the browser.
 
 const { getSupabaseAdmin } = require('./supabaseAdmin');
+const { claudeFetch } = require('./claude');
 const { sendFailureAlert } = require('./alerts');
 const { failurePatch } = require('./provider-outage');
 const { extractContractorEstimates } = require('./contractor-extract');
@@ -214,7 +215,7 @@ async function writeOpening(apiKey, audited, extraction, context) {
   let lastError = null;
 
   for (let attempt = 1; attempt <= 2; attempt += 1) {
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
+    const response = await claudeFetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
         'content-type': 'application/json',

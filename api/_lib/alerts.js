@@ -94,6 +94,14 @@ const OUTAGE_CAUSES = {
     what: 'Anthropic is rejecting the API key.',
     fix: 'Create a key at https://platform.claude.com/settings/keys, set it as ANTHROPIC_API_KEY for Production in Vercel, then redeploy. A new key does nothing until the redeploy.',
   },
+  gateway_billing: {
+    what: 'Vercel AI Gateway is refusing to pay for Claude: the credit has run out or a budget has been reached.',
+    fix: 'Open AI Gateway in the Vercel dashboard, then add credit or raise the budget. Sales reopen on their own within a few minutes.',
+  },
+  gateway_auth: {
+    what: 'Vercel AI Gateway is rejecting the site\'s sign-in.',
+    fix: 'In the Vercel project, open Settings, then Security, and check that OIDC federation is on, then redeploy.',
+  },
 };
 
 async function sendOutageAlert({ recovered = false, reason, since }) {
@@ -110,7 +118,7 @@ async function sendOutageAlert({ recovered = false, reason, since }) {
     ? 'StreamNavigator: reports are working again'
     : 'StreamNavigator: reports are DOWN and sales are paused';
   const text = recovered
-    ? `Anthropic is accepting requests again, so reports can be written and checkout is open.\n\nDown since: ${since}\nCause: ${what}\n\nNo action is needed.`
+    ? `Claude is accepting requests again, so reports can be written and checkout is open.\n\nDown since: ${since}\nCause: ${what}\n\nNo action is needed.`
     : `${what} No report can be written, so new report checkouts and the free checks are being refused. Customers are told they have not been charged.\n\nFirst seen: ${since}\n\nTO FIX: ${fix}\n\nYou will get one more email when it recovers.`;
 
   try {

@@ -23,6 +23,8 @@
 
 'use strict';
 
+const { claudeFetch } = require('./claude');
+
 const EXTRACT_MODEL = 'claude-sonnet-5';
 
 // Same threshold and the same helper shape as closing-extract.js. Below this a
@@ -571,7 +573,7 @@ function kindFromHint(serviceHint, provider) {
 
 async function extractHouseholdBills(apiKey, contentBlocks, options) {
   const opts = options || {};
-  const fetchImpl = opts.fetch || fetch;
+  const fetchImpl = opts.fetch || claudeFetch;
   let lastError = null;
 
   for (let attempt = 1; attempt <= 2; attempt += 1) {
