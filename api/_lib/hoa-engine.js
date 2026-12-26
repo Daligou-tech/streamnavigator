@@ -940,7 +940,9 @@ function harvestCitations(content) {
     if (block.type !== 'text' || !Array.isArray(block.citations)) continue;
     for (const c of block.citations) {
       const pageStart = c.start_page_number != null ? c.start_page_number : null;
-      const pageEnd = c.end_page_number != null ? c.end_page_number : null;
+      // The API's end page is exclusive: "1 to 2" is page 1 alone. Stored as the
+      // last page cited, which is what every page and PDF prints.
+      const pageEnd = c.end_page_number != null ? Math.max(pageStart, c.end_page_number - 1) : null;
       const key = [c.document_index, c.document_title, pageStart, pageEnd, c.cited_text].join('|');
       if (seen.has(key)) continue;
       seen.set(key, {

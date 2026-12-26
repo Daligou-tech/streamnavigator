@@ -419,9 +419,9 @@ function goToStatusPage(submission, email) {
 // For the free-scorecard pages, which sell a submission that already exists and
 // so never pass the check in api/navigator-intake.js. Only a clear "no" blocks
 // the sale; a check that cannot be reached must not.
-async function reportsAvailable() {
+async function reportsAvailable(product) {
   try {
-    const resp = await fetch('/api/report-availability', { signal: AbortSignal.timeout(8000) });
+    const resp = await fetch(`/api/report-availability?product=${product}`, { signal: AbortSignal.timeout(8000) });
     const data = await resp.json();
     return data.available !== false;
   } catch (err) {

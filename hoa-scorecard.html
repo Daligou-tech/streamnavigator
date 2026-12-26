@@ -475,7 +475,7 @@ footer{border-top:1px solid var(--rule);padding:26px 0;margin-top:40px;font-size
 
     document.getElementById('buy-btn').addEventListener('click', async function(e){
       e.preventDefault();
-      var available = await reportsAvailable();
+      var available = await reportsAvailable('hoa');
       document.getElementById('buy-error').style.display = available ? 'none' : 'block';
       if (!available) return;
       // Converts THIS submission, so the documents already uploaded are the

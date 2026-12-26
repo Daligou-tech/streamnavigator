@@ -21,6 +21,7 @@ const init = () => ({
 const reply = (status, body) => async () => ({ ok: status < 300, status, text: async () => body });
 
 process.env.ANTHROPIC_API_KEY = 'old-key';
+health.GATEWAY_READY.push('test');
 test.beforeEach(() => {
   process.env.CLAUDE_VIA = 'gateway';
   claude._setGetToken(async () => 'site-token');
@@ -126,24 +127,34 @@ test('documents go inside the request, because the gateway has no file store', a
 test('no credit, a spent budget or a refused sign-in closes checkout', async () => {
   for (const [status, reason] of [[402, 'gateway_billing'], [403, 'gateway_billing'], [401, 'gateway_auth']]) {
     health._setFetch(reply(status, '{}'));
-    assert.deepEqual(await health.canTakePaidWork(), { ok: false, reason });
+    assert.deepEqual(await health.canTakePaidWork('test'), { ok: false, reason });
   }
   health._setFetch(reply(529, 'overloaded'));
-  assert.equal((await health.canTakePaidWork()).ok, true);
+  assert.equal((await health.canTakePaidWork('test')).ok, true);
+});
+
+test('through the gateway only products that have been tested there take orders', async () => {
+  const { ALLOWED_PRODUCTS } = require('../api/_lib/supabaseAdmin');
+  health._setFetch(reply(200, '{}'));
+  assert.deepEqual(await health.canTakePaidWork('test'), { ok: true });
+  assert.deepEqual(await health.canTakePaidWork('hoa'), { ok: false, reason: 'not_ready' });
+  assert.deepEqual(health.GATEWAY_READY.filter((p) => p !== 'test' && !ALLOWED_PRODUCTS.includes(p)), []);
+  delete process.env.CLAUDE_VIA;
+  assert.deepEqual(await health.canTakePaidWork('hoa'), { ok: true });
 });
 
 test('the gateway is checked even where no Anthropic key is set', async () => {
   delete process.env.ANTHROPIC_API_KEY;
   try {
     health._setFetch(reply(402, '{}'));
-    assert.equal((await health.canTakePaidWork()).ok, false);
+    assert.equal((await health.canTakePaidWork('test')).ok, false);
   } finally { process.env.ANTHROPIC_API_KEY = 'old-key'; }
 });
 
 test('a missing identity token closes checkout instead of looking like a network error', async () => {
   claude._setGetToken(async () => { throw new Error('no token'); });
   health._setFetch(async (_, i) => reply(i.headers.get('authorization').trim() === 'Bearer' ? 401 : 200, '{}')());
-  assert.deepEqual(await health.canTakePaidWork(), { ok: false, reason: 'gateway_auth' });
+  assert.deepEqual(await health.canTakePaidWork('test'), { ok: false, reason: 'gateway_auth' });
 });
 
 test('running out of gateway credit mid-report waits rather than refunds', () => {
