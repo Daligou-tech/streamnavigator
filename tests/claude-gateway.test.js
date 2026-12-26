@@ -51,14 +51,15 @@ test('through the gateway: identity token, no key, Anthropic only, nothing retai
 test('the token comes from the running function, and is read again for every request', async () => {
   claude._setGetToken(() => require('@vercel/oidc').getVercelOidcToken());
   const jwt = (n) => `h.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600, n })).toString('base64url')}.s`;
+  const tokens = [jwt(1), jwt(2)]; // built once: the expiry inside changes every second
   const seen = [];
   try {
-    for (const token of [jwt(1), jwt(2)]) {
+    for (const token of tokens) {
       globalThis[CONTEXT] = { get: () => ({ headers: { 'x-vercel-oidc-token': token } }) };
       await claude.claudeFetch(DIRECT, init(), async (_, i) => { seen.push(i.headers.get('authorization')); });
     }
   } finally { delete globalThis[CONTEXT]; }
-  assert.deepEqual(seen, [`Bearer ${jwt(1)}`, `Bearer ${jwt(2)}`]);
+  assert.deepEqual(seen, tokens.map((t) => `Bearer ${t}`));
 });
 
 test('the SDK the HOA engine uses streams through the gateway', async () => {
