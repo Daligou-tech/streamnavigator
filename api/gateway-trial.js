@@ -33,6 +33,20 @@ const RUNS = {
   code: () => ask({ model: 'claude-opus-5', max_tokens: 2000,
     tools: [{ type: 'code_execution_20260521', name: 'code_execution' }],
     messages: user('Use the code execution tool to compute 1104000 / 2400000 and 864000 / 96. Reply with the two results.') }),
+  // Raw answers, to see whether citations survive the gateway in any form.
+  async cite(q) {
+    const buffer = await pdf(PACKAGES['approved-assessment'].documents.study);
+    const r = await claudeFetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': 'unused', 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model: q.model || 'claude-sonnet-5', max_tokens: 400, stream: q.stream === '1', messages: user([
+        { type: 'document', title: 'Study', citations: { enabled: true }, source: q.text
+          ? { type: 'text', media_type: 'text/plain', data: PACKAGES['approved-assessment'].documents.study.join('\n') }
+          : { type: 'base64', media_type: 'application/pdf', data: buffer.toString('base64') } },
+        { type: 'text', text: 'Quote the reserve balance line, with its citation. One sentence.' }]) }),
+    });
+    return { content: (await r.text()).match(/[^]{1,590}/g) };
+  },
   search: () => ask({ model: 'claude-sonnet-5', max_tokens: 1500,
     tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 1 }],
     messages: user('Search the web once: what is the current Energy Star certification requirement page for refrigerators? One sentence.') }),
@@ -73,7 +87,7 @@ module.exports = async function handler(req, res) {
   }
   if (!Object.hasOwn(RUNS, name || '')) return res.status(404).end();
   try {
-    const m = await RUNS[name]();
+    const m = await RUNS[name](req.query);
     const out = { run: name, ms: Date.now() - started, model: m.model, stop: m.stop_reason, usage: m.usage, content: m.content };
     res.status(200).json(JSON.parse(JSON.stringify(out, (k, v) => (typeof v === 'string' && v.length > 600 ? `${v.slice(0, 600)}…` : v))));
   } catch (err) {
