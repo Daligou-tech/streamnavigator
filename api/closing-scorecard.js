@@ -209,7 +209,7 @@ module.exports = async (req, res) => {
 
   // Said before anything is stored: a check we cannot run should not cost the
   // customer one of their attempts.
-  const health = await canTakePaidWork();
+  const health = await canTakePaidWork('closing');
   if (!health.ok) {
     res.status(503).json({ ok: false, error: 'The free check is temporarily unavailable. This is on our side, not your documents. Please try again later.' });
     return;

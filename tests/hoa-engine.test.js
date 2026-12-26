@@ -90,7 +90,7 @@ function pageCitation(overrides) {
     document_index: 0,
     document_title: 'Reserve Study 2026.pdf',
     start_page_number: 12,
-    end_page_number: 12,
+    end_page_number: 13,
     cited_text: 'The association is 28% funded as of the study date.',
   }, overrides);
 }
@@ -108,6 +108,7 @@ test('harvestCitations pulls page citations off text blocks', () => {
   assert.equal(evidence.length, 1);
   assert.equal(evidence[0].document_title, 'Reserve Study 2026.pdf');
   assert.equal(evidence[0].page_start, 12);
+  assert.equal(evidence[0].page_end, 12, 'the API\'s end page is exclusive');
   assert.equal(evidence[0].cited_text, 'The association is 28% funded as of the study date.');
 });
 
@@ -115,7 +116,7 @@ test('harvestCitations deduplicates the same passage cited repeatedly', () => {
   const evidence = harvestCitations([
     citedBlock('Weak reserves.', [pageCitation()]),
     citedBlock('Which also drives assessment risk.', [pageCitation()]),
-    citedBlock('And a separate point.', [pageCitation({ start_page_number: 40, end_page_number: 41, cited_text: 'Roof replacement is scheduled for 2027.' })]),
+    citedBlock('And a separate point.', [pageCitation({ start_page_number: 40, end_page_number: 42, cited_text: 'Roof replacement is scheduled for 2027.' })]),
   ]);
 
   assert.equal(evidence.length, 2, 'the repeated passage should collapse to one entry');
@@ -435,7 +436,7 @@ test('generateHoaReport reads each document separately, then synthesises', async
         document_title: 'Minutes.pdf',
         document_index: 0,
         start_page_number: 4,
-        end_page_number: 4,
+        end_page_number: 5,
         cited_text: 'Board reviewed roof bids; funding options include a special assessment.',
       })])],
     ],
@@ -512,7 +513,7 @@ test('each stage claims and then releases the job, so the next tick continues', 
   const ctx = runPipeline({
     evidenceContents: [
       [citedBlock('Doc one.', [pageCitation()])],
-      [citedBlock('Doc two.', [pageCitation({ start_page_number: 2, end_page_number: 2, cited_text: 'second' })])],
+      [citedBlock('Doc two.', [pageCitation({ start_page_number: 2, end_page_number: 3, cited_text: 'second' })])],
     ],
     reportToolInput: { risk_score: 'Low', findings: [], headline: 'ok' },
   });
@@ -594,7 +595,7 @@ test('a paused job clears its pause when the next stage is claimed', async () =>
       BILLING_ERROR(),
       // The fixture has two documents, so the resumed run reads both.
       [citedBlock('Read on the retry.', [pageCitation()])],
-      [citedBlock('Second document.', [pageCitation({ start_page_number: 2, end_page_number: 2, cited_text: 'second' })])],
+      [citedBlock('Second document.', [pageCitation({ start_page_number: 2, end_page_number: 3, cited_text: 'second' })])],
     ],
     reportToolInput: { risk_score: 'Low', findings: [], headline: 'ok' },
   });

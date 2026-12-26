@@ -67,11 +67,16 @@ async function probe() {
   }
 }
 
-async function canTakePaidWork() {
+// Through the gateway a product takes orders only once a test report of its own
+// has come out right there, so a working connection does not open all of them.
+const GATEWAY_READY = [];
+
+async function canTakePaidWork(product) {
+  if (viaGateway() && !GATEWAY_READY.includes(product)) return { ok: false, reason: 'not_ready' };
   if (cache && Date.now() < cache.until) return cache.result;
   const result = await probe();
   cache = { result, until: Date.now() + (result.ok ? HEALTHY_TTL_MS : UNHEALTHY_TTL_MS) };
   return result;
 }
 
-module.exports = { canTakePaidWork, probe, _setFetch, BILLING_PATTERNS };
+module.exports = { canTakePaidWork, GATEWAY_READY, probe, _setFetch, BILLING_PATTERNS };
