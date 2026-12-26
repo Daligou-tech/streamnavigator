@@ -5,7 +5,7 @@
 // They used to be written separately, and drifted: the PDF, which is the copy
 // most buyers keep, had no concerns and no assessment risk in it, and neither
 // showed the questions to send the HOA that the page sells.
-// tests/hoa-report-coverage.test.js fails if a field the engine must return
+// tests/hoa-report-view.test.js fails if a field the engine must return
 // is missing from either one.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -131,6 +131,11 @@
     if (soon.likelihood === 'Already announced') cancel.push('A special assessment has already been announced.');
     else if (soon.likelihood === 'Likely') cancel.push('An assessment in the next 12 months looks likely.');
     if (pf !== null && pf < 30) cancel.push('Reserves are ' + rh.percent_funded + ' funded, which is widely treated as weak.');
+    if (rh.weakest_pool && rh.weakest_pool.percent < 30) {
+      cancel.push('One reserve pool is weak on its own: ' + list(rh.pool_rows).filter(function (p) { return p[0] === rh.weakest_pool.name; }).map(function (p) { return p.join(', '); })[0] + '.');
+    }
+    var inspected = ((sig.building || {}).inspection || {}).status;
+    if (inspected === 'Repairs required' || inspected === 'Phase two required') cancel.push('A structural inspection result: ' + inspected.toLowerCase() + '.');
     if (sig.material_litigation === true) cancel.push('The documents show significant litigation or a construction-defect claim.');
     if (sig.association_borrowing === true) cancel.push('The association is borrowing.');
     if (sig.insurance_red_flag === true) cancel.push('There is an insurance problem that could pass costs to owners.');
@@ -199,11 +204,17 @@
     var reserveRows = rows([
       ['Percent funded', rh.percent_funded], ['Reserve balance', rh.reserve_balance],
       ['Fully funded balance', rh.fully_funded_balance],
+    ].concat(list(rh.pool_rows), [
       ['Contributed each year', rh.annual_contribution],
       ['Study recommends each year', rh.recommended_contribution],
-    ]);
+    ]));
     var basis = report.risk_score_basis;
-    return [
+    // Built by api/_lib/hoa-figures.js, and first because it is what the buyer
+    // paid for. Reports written before it existed do not carry it.
+    var checks = report.checks ? [{ id: 'checks', title: report.checks.title, entries: list(report.checks.entries).map(function (e) {
+      return { title: e.title, rows: rows(e.rows), text: list(e.text), citations: cites(e.citations), pinpoint: e.pinpoint, sources: list(e.sources) };
+    }) }] : [];
+    return checks.concat([
       { id: 'summary', title: 'Summary, and how the risk score was reached', entries: [
         { title: '', rows: rows([['Risk score', report.risk_score]]), text: [report.summary, basis, report.risk_rationale].filter(Boolean), citations: [] },
       ] },
@@ -216,7 +227,7 @@
             citations: cites(f.citations), pinpoint: f.pinpoint };
         }) },
       { id: 'reserves', title: 'Reserves', entries: reserveRows.length || rh.assessment
-        ? [{ title: '', rows: reserveRows, text: [rh.assessment].filter(Boolean), citations: cites(rh.citations) }] : [] },
+        ? [{ title: '', rows: reserveRows, text: [rh.assessment].concat(list(rh.notes)).filter(Boolean), citations: cites(rh.citations) }] : [] },
       { id: 'restrictions', title: 'What you can and cannot do with the unit', entries: restrictions(report.restrictions || {}) },
       { id: 'questions', title: 'Questions to send the HOA, seller or agent', items: list(report.questions_for_hoa) },
       // Real enough to ask about, but the page promises that every concern
@@ -230,7 +241,7 @@
         items: String(report.closing_body || '').split('\n').map(function (l) { return l.replace(/^[\s☐□•*-]+/, '').trim(); }).filter(Boolean) },
       { id: 'numbers', title: 'Key numbers', entries: list(report.key_numbers).length
         ? [{ title: '', rows: rows(report.key_numbers.map(function (n) { return [n.label, n.value]; })), text: [], citations: [] }] : [] },
-    ].concat(list(report.sections).map(function (s) {
+    ]).concat(list(report.sections).map(function (s) {
       return { id: 'section', title: s.title || 'More detail', items: list(s.items) };
     })).concat([
       { id: 'uncertain', title: "What we couldn't verify", items: list(report.missing_or_uncertain) },

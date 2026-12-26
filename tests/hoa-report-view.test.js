@@ -192,6 +192,7 @@ function hoaReport(overrides = {}) {
 
 const zlib = require('node:zlib');
 const { REPORT_TOOL } = require('../api/_lib/hoa-engine');
+const { applyHoaFigures } = require('../api/_lib/hoa-figures');
 const { buildReportPdfBuffer } = require('../api/_lib/pdf-report');
 const view = require('../hoa-report-view');
 
@@ -240,6 +241,13 @@ test('every field the engine must return reaches both the page and the PDF', asy
   const cite = [{ document_title: 'Bylaws', page_start: 3, page_end: 3, cited_text: 'quoted' }];
   report.findings[0].citations = cite;
   report.restrictions.leasing.citations = cite;
+  // The building's own fields are shown where the Florida rules can apply, and
+  // each pool by name when there is more than one.
+  const { building } = report.risk_signals;
+  building.in_florida = 'Yes';
+  for (const part of [building.inspection, building.structural_reserve_study, report.reserve_health.budget]) part.citations = cite;
+  report.reserve_health.pools.push({ name: 'Second pool' });
+  applyHoaFigures(report);
 
   // Shown by the page outside the HOA block, and checked by eye: the headline
   // and its badge. The section emoji has no glyph in the PDF font.

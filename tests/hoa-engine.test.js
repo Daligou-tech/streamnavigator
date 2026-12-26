@@ -471,16 +471,15 @@ test('generateHoaReport reads each document separately, then synthesises', async
     assert.equal(docBlocks.length, 1, 'one document per evidence stage');
     assert.deepEqual(docBlocks[0].citations, { enabled: true }, 'citations must be enabled or no page numbers exist to harvest');
     assert.equal(docBlocks[0].source.type, 'file');
-    assert.ok(pass.tools.some((t) => t.type === 'code_execution_20260521'));
-    assert.ok(!pass.tools.some((t) => t.name === 'submit_hoa_report'));
+    assert.equal(pass.tools, undefined, 'reading a document needs no tools');
   }
 
   // Synthesis: no documents attached, which is why it is fast; the report
-  // tool, never forced (forcing conflicts with thinking); and a calculator,
-  // because the cross-document arithmetic happens here.
+  // tool, never forced (forcing conflicts with thinking); and no calculator,
+  // because hoa-figures.js does the arithmetic afterwards.
   assert.equal(typeof synthesis.messages[0].content, 'string', 'synthesis works from narratives, not documents');
   assert.ok(synthesis.tools.some((t) => t.name === 'submit_hoa_report'));
-  assert.ok(synthesis.tools.some((t) => t.type === 'code_execution_20260521'));
+  assert.equal(synthesis.tools.length, 1);
   assert.deepEqual(synthesis.tool_choice, { type: 'auto' });
   assert.match(synthesis.messages[0].content, /EVIDENCE TABLE/);
   assert.match(synthesis.messages[0].content, /PER-DOCUMENT ANALYSES/);

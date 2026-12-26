@@ -580,6 +580,12 @@
     entry.rows.forEach(function(r){ addRow(el, r[0], r[1]); });
     entry.text.forEach(function(t){ addText(el, 'p', t); });
     appendCitations(el, entry.citations, entry.pinpoint);
+    (entry.sources || []).forEach(function(s){
+      var a = addText(addText(el, 'p', 'Rule: ', 'hoa-source'), 'a', s.label);
+      a.href = s.url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+    });
     return el;
   }
 
@@ -618,7 +624,7 @@
       card.className = 'hoa-risk-card';
       addText(card, 'div', d.title, 'hoa-window');
       if (d.facts.length) addList(card, d.facts);
-      else addText(card, 'p', 'Nothing we check for was found in these documents.');
+      else addText(card, 'p', 'None of the facts we sort here appear in these documents. The details below may still help.');
       grid.appendChild(card);
     });
     host.appendChild(grid);
@@ -635,6 +641,7 @@
     hoaReportView.blocks(report).forEach(function(b){
       var fold = document.createElement('details');
       fold.className = 'hoa-fold';
+      fold.open = b.id === 'checks';
       addText(fold, 'summary', b.title + (b.items && b.items.length > 1 ? ' (' + b.items.length + ')' : ''));
       if (b.items) addList(fold, b.items);
       else b.entries.forEach(function(e){ fold.appendChild(hoaEntry(e)); });

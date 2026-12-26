@@ -108,7 +108,7 @@ function writeHoaReport(doc, report, cancellationDate) {
   addWrappedText(doc, 'Facts sorted by the decision they bear on. We do not tell you whether to buy: that is for you and your agent or attorney.', { width: 500 });
   a.decision.forEach((d) => {
     pdfHeading(doc, d.title, 11);
-    pdfList(doc, d.facts.length ? d.facts : ['Nothing we check for was found in these documents.']);
+    pdfList(doc, d.facts.length ? d.facts : ['None of the facts we sort here appear in these documents. The details below may still help.']);
   });
   if (a.ask.length || a.documents.length) {
     pdfHeading(doc, 'Ask for this today', 13);
@@ -130,6 +130,9 @@ function writeHoaReport(doc, report, cancellationDate) {
         const shown = quote.length > 260 && !entry.pinpoint ? `${quote.slice(0, 260).replace(/\s+\S*$/, '')}…` : quote;
         doc.fillColor(COLORS.muted).fontSize(9).font('Helvetica')
           .text(hoaView.pageRef(c) + (shown ? `: “${shown}”` : ''), { width: 500 });
+      });
+      (entry.sources || []).forEach((s) => {
+        doc.fillColor(COLORS.muted).fontSize(9).font('Helvetica').text(`Rule: ${s.label}`, { width: 500, link: s.url });
       });
       doc.moveDown(0.5);
     });

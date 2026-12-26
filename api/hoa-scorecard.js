@@ -46,6 +46,9 @@ const {
   HONESTY_RULES,
 } = require('./_lib/hoa-engine');
 
+const {
+  known, usd, pct, reserveFields, NO_ARITHMETIC, reserveStrings, fillPlaceholders, reserveTest,
+} = require('./_lib/hoa-figures');
 const { isTestEmail } = require('./_lib/test-submissions');
 const { emailScorecardLink } = require('./_lib/scorecard-link');
 
@@ -65,9 +68,8 @@ const HOA_SCORECARD_LIMITS = {
   GLOBAL_PER_DAY: 80,
 };
 
-// One pass, so effort is lower than the paid report's xhigh. The figures it
-// produces are arithmetic the code execution tool does exactly, not judgement
-// calls, so the depth that matters for the paid analysis is not needed here.
+// One pass, so effort is lower than the paid report's xhigh. It copies figures
+// and api/_lib/hoa-figures.js does the arithmetic, so the depth that matters for the paid analysis is not needed here.
 const SCORECARD_EFFORT = 'medium';
 const MAX_TOKENS = 16000;
 const MAX_DOCS = 2;
@@ -110,38 +112,17 @@ const SCORECARD_TOOL = {
         type: 'string',
         description: 'One sentence a homebuyer would understand, stating the single most important thing these two documents show. No jargon.',
       },
-      percent_funded: {
-        type: 'string',
-        description: 'Reserve balance divided by fully funded balance, as a percentage string like "32%". Empty string if the documents do not support the calculation — never guess it.',
-      },
-      percent_funded_basis: {
-        type: 'string',
-        description: 'What that percentage was computed from, or why it cannot be computed. Say explicitly when the fully funded balance is your own calculation rather than stated.',
-      },
-      band: {
-        type: 'string',
-        enum: ['Weak', 'Fair', 'Strong', 'Cannot assess'],
-        description: 'Below ~30% funded is Weak, ~30-70% Fair, above ~70% Strong.',
-      },
-      reserve_balance: { type: 'string', description: 'Plain dollar string, or empty.' },
-      fully_funded_balance: { type: 'string', description: 'Plain dollar string, or empty.' },
-      annual_contribution: { type: 'string', description: 'What the budget actually funds per year, or empty.' },
-      recommended_contribution: { type: 'string', description: 'What the reserve study recommends per year, or empty.' },
-      funding_gap: {
-        type: 'string',
-        description: 'The difference between recommended and actual as a plain sentence including the shortfall, or empty if either figure is missing.',
-      },
-      units: { type: 'string', description: 'Unit count if determinable, else empty.' },
+      ...reserveFields({ cited: false }),
+      unit_count: { type: 'number', description: 'Units in the association, as printed, or -1.' },
       largest_project: {
         type: 'object',
         additionalProperties: false,
         properties: {
           name: { type: 'string' },
           year: { type: 'string' },
-          cost: { type: 'string' },
-          per_unit: { type: 'string', description: 'Cost divided by units, as a bare dollar figure like "$10,682". Do not include the words "per unit" — the page adds that label itself.' },
+          cost: { type: 'number', description: 'Dollars as printed, or -1.' },
         },
-        required: ['name', 'year', 'cost', 'per_unit'],
+        required: ['name', 'year', 'cost'],
       },
       top_concern: {
         type: 'object',
@@ -192,9 +173,7 @@ const SCORECARD_TOOL = {
       },
     },
     required: [
-      'headline', 'percent_funded', 'percent_funded_basis', 'band',
-      'reserve_balance', 'fully_funded_balance', 'annual_contribution',
-      'recommended_contribution', 'funding_gap', 'units', 'largest_project',
+      'headline', ...Object.keys(reserveFields({ cited: false })), 'unit_count', 'largest_project',
       'top_concern', 'further_concern_count', 'quote', 'open_questions',
     ],
   },
@@ -210,13 +189,45 @@ ${HONESTY_RULES}
 
 WHAT TO DO
 
-Work out the reserve position: percent funded, what the budget actually contributes against what the study recommends, and the largest capital project ahead with its per-unit share. Use the code execution tool for every calculation — do not do arithmetic in your head. If the fully funded balance is not stated, you may derive it, but say that you did.
+Copy out the reserve position: what each reserve pool holds and its fully funded balance, what the budget actually contributes and what the study recommends, the budget's income from assessments, and the largest capital project ahead.
+
+${NO_ARITHMETIC}
+
+In the headline and the concern, write {{percent_funded}}, {{contribution_shortfall}} or {{largest_job_per_unit}} where you need one of those figures and the documents give what is behind it. Our code puts the number in.
 
 Then name the single most important concern these two documents show, and count honestly how many further concerns you can see. That count is shown to the customer as a number only.
 
 Then fill open_questions. Two documents cannot settle everything, and saying so precisely is more useful to a buyer inside a three-day contingency than a clean-looking answer that quietly leaves the rest unasked. Ground each question in something you actually saw — a component listed with no funding plan, a contribution that changed between years, a reference to a vote or a study you cannot see. A question that would apply to any association at all is not worth their attention; leave the array empty rather than writing one.
 
 BEFORE calling the tool, write two or three sentences quoting the exact lines you used for the reserve figures. Citations are enabled on the documents, so quoting attaches a verifiable source to this check — without it the customer has no way to confirm the numbers are real. Then call ${SCORECARD_TOOL_NAME}.`;
+
+// Adds the worked-out figures under the names the page reads, which are the
+// names results saved before this carried.
+function scorecardFigures(sc) {
+  const units = known(sc.unit_count) ? sc.unit_count : 0;
+  const { pos, figures } = reserveStrings(sc, units);
+  const job = sc.largest_project || {};
+  figures.largest_job_per_unit = job.cost > 0 && units ? usd(job.cost / units) : '';
+  fillPlaceholders(sc, figures);
+
+  const weak = pos.weakest && pos.weakest.percent < 30 ? pos.weakest : null;
+  sc.band = pos.percent === null && !weak ? 'Cannot assess'
+    : weak || pos.percent < 30 ? 'Weak' : pos.percent <= 70 ? 'Fair' : 'Strong';
+  sc.percent_funded_basis = [
+    pos.percent === null ? 'These documents do not give both a reserve balance and a fully funded balance.'
+      : pos.balance !== null && pos.fully ? `${usd(pos.balance)} held against a fully funded balance of ${usd(pos.fully)}.`
+        : 'As printed in the documents.',
+    weak && pos.percent >= 30 && `Rated Weak because the ${weak.name} pool is ${pct(weak.percent)} funded on its own.`,
+    ...sc.notes,
+  ].filter(Boolean).join(' ');
+  sc.funding_gap = figures.contribution_shortfall && pos.recommended > pos.contributed
+    ? `The budget puts in ${sc.annual_contribution} a year and the study recommends ${sc.recommended_contribution}: ${figures.contribution_shortfall} a year short.` : '';
+  sc.units = units ? units.toLocaleString('en-US') : '';
+  sc.largest_project = { name: job.name || '', year: job.year || '', cost: job.cost > 0 ? usd(job.cost) : '', per_unit: figures.largest_job_per_unit };
+  const test = reserveTest(pos.contributed, sc.budget);
+  sc.reserve_test = { result: test.result, share: test.share === null ? '' : pct(test.share) };
+  return sc;
+}
 
 function normalize(v) {
   return String(v || '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -383,10 +394,7 @@ module.exports = async function handler(req, res) {
       system: SYSTEM,
       maxTokens: MAX_TOKENS,
       effort: SCORECARD_EFFORT,
-      tools: [
-        { type: 'code_execution_20260521', name: 'code_execution' },
-        SCORECARD_TOOL,
-      ],
+      tools: [SCORECARD_TOOL],
       expectToolName: SCORECARD_TOOL_NAME,
       messages: [{
         role: 'user',
@@ -404,7 +412,7 @@ module.exports = async function handler(req, res) {
 
     // Same guarantee as the paid report: a quote the model wrote is only
     // shown if it appears verbatim in text the citation system returned.
-    const scorecard = toolInput || {};
+    const scorecard = scorecardFigures(toolInput || {});
     const haystack = evidence.map((c) => normalize(c.cited_text)).join('   ');
     const needle = normalize(scorecard.quote);
     const quoteVerified = Boolean(needle) && haystack.includes(needle);
@@ -454,3 +462,5 @@ module.exports = async function handler(req, res) {
     ));
   }
 };
+
+module.exports.__internal = { scorecardFigures, SCORECARD_TOOL };
