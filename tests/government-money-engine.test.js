@@ -162,6 +162,9 @@ const EVENT_SETS = [
   ['turned-65', 'veteran'],
 ];
 const PLANNED_SETS = [[], ['windows'], ['solar']];
+// Before every end date, after every one, and not known.
+const WHEN_SETS = ['2025-06', '2026-08', 'unsure'];
+const datedAll = (actions, when) => Object.fromEntries(actions.map((x) => [x, when]));
 
 function* everyCustomer() {
   for (const state of STATES) {
@@ -172,10 +175,16 @@ function* everyCustomer() {
             for (const actionsDone of ACTION_SETS) {
               for (const events of EVENT_SETS) {
                 for (const actionsPlanned of PLANNED_SETS) {
-                  yield {
-                    state, zip: '43215', tenure, householdSize: 3, incomeBand,
-                    taxLiability, alreadyClaimed, actionsDone, events, actionsPlanned,
-                  };
+                  // No program looks at both a date and a life event, so every date
+                  // is crossed with everything except the event sets.
+                  const whens = actionsDone.length && events === EVENT_SETS[0] ? WHEN_SETS : ['2025-06'];
+                  for (const when of whens) {
+                    yield {
+                      state, zip: '43215', tenure, householdSize: 3, incomeBand,
+                      taxLiability, alreadyClaimed, actionsDone, events, actionsPlanned,
+                      actionsWhen: datedAll(actionsDone, when),
+                    };
+                  }
                 }
               }
             }
@@ -282,7 +291,6 @@ test('D4 — a utility rebate and a federal credit on one purchase are never lef
   for (const f of everyCustomer()) {
     const r = E.analyze(f, TODAY);
     const live = r.lines.filter((l) => l.verdict !== E.Verdict.RULED_OUT);
-    const chose = f.actionsDone.concat(f.actionsPlanned);
     for (const fed of live) {
       const pf = BY_ID.get(fed.id);
       if (!pf.basisReducedByRebate) continue;
@@ -291,7 +299,7 @@ test('D4 — a utility rebate and a federal credit on one purchase are never lef
         if (!pu.reducesFederalBasis) continue;
         const shared = (pf.qualifyingActions || [])
           .filter((x) => (pu.qualifyingActions || []).indexOf(x) !== -1)
-          .filter((x) => chose.indexOf(x) !== -1);
+          .filter((x) => fed.counted.indexOf(x) !== -1);
         if (!shared.length) continue;
         for (const l of [fed, util]) {
           assert.ok(l.cautions.some((c) => c.code === 'D4'),
@@ -397,9 +405,9 @@ test('the safety pass can only ever lower a verdict', () => {
   const { gate, dontCount } = E._internal;
   for (const f of everyCustomer()) {
     const a = E.normalize(f);
-    const before = CAT.programs.map((p) => gate(p, a, CAT));
+    const before = CAT.programs.map((p) => gate(p, a, CAT, TODAY));
     const ranks = new Map(before.map((l) => [l.id, E.RANK[l.verdict]]));
-    const after = dontCount(CAT.programs.map((p) => gate(p, a, CAT)), a, CAT, TODAY).lines;
+    const after = dontCount(CAT.programs.map((p) => gate(p, a, CAT, TODAY)), a, CAT, TODAY).lines;
     for (const line of after) {
       assert.ok(E.RANK[line.verdict] <= ranks.get(line.id),
         `the safety pass RAISED ${line.id} from rank ${ranks.get(line.id)} to ${E.RANK[line.verdict]}`);
@@ -410,7 +418,7 @@ test('the safety pass can only ever lower a verdict', () => {
 test('a stale catalogue demotes everything rather than going quiet', () => {
   const r = E.analyze({
     state: 'OH', tenure: 'own', householdSize: 2, incomeBand: '75-100k',
-    taxLiability: 'yes', actionsDone: ['heat-pump'], events: [],
+    taxLiability: 'yes', actionsDone: ['heat-pump'], actionsWhen: { 'heat-pump': '2025-10' }, events: [],
   }, '2029-01-01');
   const live = r.lines.filter((l) => l.verdict !== E.Verdict.RULED_OUT);
   assert.ok(live.length > 0);
@@ -421,12 +429,133 @@ test('a stale catalogue demotes everything rather than going quiet', () => {
   }
 });
 
+/* ------------------------------------------------ D8 — credits that have ended */
+
+const HOUSE = {
+  state: 'OH', zip: '43215', tenure: 'own', householdSize: 4, incomeBand: '75-100k',
+  taxLiability: 'yes', alreadyClaimed: 'no', actionsDone: [], actionsPlanned: [], events: [],
+};
+const lineFor = (f, id, today) => E.analyze({ ...HOUSE, ...f }, today || TODAY).lines.find((l) => l.id === id);
+const finished = (action, when) => ({ actionsDone: [action], actionsWhen: { [action]: when } });
+
+test('the end dates held are the ones the IRS published', () => {
+  // Read on irs.gov on 2026-12-26; the source is on each entry.
+  const expected = {
+    'fed-efficiency-envelope': '2025-12-31', 'fed-efficiency-heatpump': '2025-12-31',
+    'fed-efficiency-systems': '2025-12-31', 'fed-efficiency-audit': '2025-12-31',
+    'fed-clean-energy': '2025-12-31', 'fed-ev-new': '2025-09-30', 'fed-ev-used': '2025-09-30',
+    'fed-ev-charger': '2026-06-30', 'fed-saver': '2026-12-31',
+  };
+  const held = Object.fromEntries(CAT.programs.filter((p) => p.ends).map((p) => [p.id, p.ends.on]));
+  assert.deepEqual(held, expected);
+});
+
+test('every federal program says whether it ends, and every end date is usable', () => {
+  for (const p of CAT.programs) {
+    if (p.scope === 'federal') assert.notEqual(p.ends, undefined, `${p.id} does not say whether it ends`);
+    if (!p.ends) continue;
+    const { on, rule, source, verified, reviewOn } = p.ends;
+    assert.match(source, /^https:\/\/www\.irs\.gov\//, `${p.id} has no irs.gov source`);
+    assert.ok(rule && verified && reviewOn > on, `${p.id} is missing part of its end date`);
+    // The form asks for a month, which can only decide a month-end date.
+    const next = new Date(Date.parse(on) + 86400000);
+    assert.equal(next.getUTCDate(), 1, `${p.id} ends mid-month, which the form cannot decide`);
+  }
+});
+
+test('D8 — planning a heat pump, solar and a new EV is told the credits have ended, not to come back', () => {
+  // The customer test that found this got "Not this year" on all three.
+  const f = { ...HOUSE, actionsPlanned: ['heat-pump', 'solar', 'ev-new'] };
+  const r = E.analyze(f, '2026-12-26');
+  for (const id of ['fed-efficiency-heatpump', 'fed-clean-energy', 'fed-ev-new']) {
+    const line = r.lines.find((l) => l.id === id);
+    assert.equal(line.verdict, E.Verdict.RULED_OUT, id);
+    assert.equal(line.revisit, null, `${id} still says to come back`);
+    assert.match(line.blockers.map((b) => b.say).join(' '), /The IRS ended this credit/);
+  }
+  assert.equal(r.totals.notNow, 0);
+  const utility = r.lines.find((l) => l.id === 'util-efficiency-equipment');
+  assert.equal(utility.verdict, E.Verdict.CHECK);
+  assert.ok(utility.cautions.some((c) => c.code === 'ask-first'));
+});
+
+test('D8 — the last qualifying month counts and the next one does not', () => {
+  const V = E.Verdict;
+  for (const [action, id, last, next] of [
+    ['heat-pump', 'fed-efficiency-heatpump', '2025-12', '2026-01'],
+    ['solar', 'fed-clean-energy', '2025-12', '2026-01'],
+    ['ev-new', 'fed-ev-new', '2025-09', '2025-10'],
+    ['ev-used', 'fed-ev-used', '2025-09', '2025-10'],
+    ['ev-charger', 'fed-ev-charger', '2026-06', '2026-07'],
+  ]) {
+    assert.notEqual(lineFor(finished(action, last), id).verdict, V.RULED_OUT, `${id} at ${last}`);
+    assert.equal(lineFor(finished(action, next), id).verdict, V.RULED_OUT, `${id} at ${next}`);
+    const unsure = lineFor(finished(action, 'unsure'), id);
+    assert.equal(unsure.verdict, V.CHECK, `${id} with no known date`);
+    assert.ok(unsure.unknowns.some((u) => u.code === 'D8-undated'));
+  }
+});
+
+test('D8 — no customer is ever told to return for, or finish work toward, an ended credit', () => {
+  for (const f of everyCustomer()) {
+    for (const line of E.analyze(f, '2026-12-26').lines) {
+      const p = BY_ID.get(line.id);
+      if (!p.ends) continue;
+      assert.equal(line.revisit, null, `${line.id} tells the customer to come back`);
+      if (line.verdict === E.Verdict.RULED_OUT || !(p.qualifyingActions || []).length) continue;
+      assert.ok(line.counted.length && line.counted.every((x) => f.actionsDone.indexOf(x) !== -1),
+        `${line.id} counts work that is only planned`);
+      assert.ok(line.cautions.some((c) => c.code === 'D8'), `${line.id} does not say it has ended`);
+    }
+  }
+});
+
+test('D8 — finished work still counts when more is planned too late', () => {
+  const line = lineFor({ ...finished('insulation', '2025-11'), actionsPlanned: ['windows'] }, 'fed-efficiency-envelope');
+  assert.equal(line.verdict, E.Verdict.CLAIM);
+  assert.deepEqual(line.counted, ['insulation']);
+  assert.match(line.cautions.find((c) => c.code === 'D8-partly').say, /windows/);
+});
+
+test('owing no tax this year does not settle a credit for work done in an earlier year', () => {
+  const earlier = lineFor({ ...finished('heat-pump', '2025-10'), taxLiability: 'no' }, 'fed-efficiency-heatpump');
+  assert.equal(earlier.verdict, E.Verdict.CHECK);
+  assert.ok(earlier.cautions.some((c) => c.code === 'D1-earlier-year'));
+  // This year's work is settled by this year's answer, and there is no later year.
+  const thisYear = lineFor({ ...finished('ev-charger', '2026-05'), taxLiability: 'no' }, 'fed-ev-charger');
+  assert.equal(thisYear.verdict, E.Verdict.RULED_OUT);
+  assert.equal(thisYear.blockers[0].code, 'D1-ended');
+});
+
+test('anything ticked as done needs a month or an explicit "not sure"', () => {
+  const f = { ...HOUSE, actionsDone: ['solar'] };
+  for (const actionsWhen of [undefined, {}, { solar: '' }, { solar: '2025' }, { solar: '2025-13' }]) {
+    const r = E.checkSufficiency({ ...f, actionsWhen });
+    assert.deepEqual(r.missing, ['actionsWhen']);
+    assert.match(r.message, /solar panels/);
+  }
+  assert.equal(E.checkSufficiency({ ...f, actionsWhen: { solar: 'unsure' } }).sufficient, true);
+  assert.equal(E.checkSufficiency({ ...f, actionsWhen: { solar: '2025-12' } }).sufficient, true);
+});
+
+test('the weekly check flags a stale catalogue, a nearing end date and an entry due for removal', () => {
+  const { flags } = require('../scripts/check-program-expiry.js');
+  const cat = (ends, asOf) => ({ asOf: asOf || '2026-12-26', programs: [{ id: 'x', ends }] });
+  const ends = { on: '2027-03-31', verified: '2026-12-26', reviewOn: '2029-04-01', source: 's' };
+  assert.deepEqual(flags(CAT, CAT.asOf), [], 'the catalogue is flagged on the day it was checked');
+  assert.deepEqual(flags(cat(ends), '2027-01-15'), [], 'verified recently, so nothing to do');
+  assert.match(flags(cat({ ...ends, verified: '2026-09-01' }), '2027-01-15')[0], /x ends on 2027-03-31, in 75 days/);
+  assert.match(flags(cat({ ...ends, reviewOn: '2027-01-15' }), '2027-01-15')[0], /due for removal/);
+  assert.match(flags(cat(null, '2026-06-01'), '2027-01-15')[0], /last checked on 2026-06-01/);
+});
+
 /* --------------------------------------------------------------- the outputs */
 
 test('the free snapshot gives counts and never a program name', () => {
   const f = {
     state: 'OH', zip: '43215', tenure: 'own', householdSize: 4, incomeBand: '75-100k',
     taxLiability: 'yes', actionsDone: ['heat-pump', 'insulation'], actionsPlanned: [], events: [],
+    actionsWhen: { 'heat-pump': '2025-10', insulation: '2025-10' },
   };
   const snap = E.buildSnapshot(f, TODAY);
   assert.equal(snap.ready, true);
@@ -475,7 +604,7 @@ test('the re-check reports only what actually moved', () => {
   assert.deepEqual(same.changes, [], 'a re-check with identical answers reported a change');
 
   // They bought a house and put in a heat pump.
-  const later = E.analyze({ ...base, tenure: 'own', actionsDone: ['heat-pump'], events: ['first-home'] }, TODAY);
+  const later = E.analyze({ ...base, tenure: 'own', actionsDone: ['heat-pump'], actionsWhen: { 'heat-pump': '2025-10' }, events: ['first-home'] }, TODAY);
   const moved = E.compareWithPrior(later, stored);
   assert.ok(moved.changes.length > 0);
   assert.ok(moved.changes.some((c) => c.id === 'fed-efficiency-heatpump' && c.direction === 'opened'));
