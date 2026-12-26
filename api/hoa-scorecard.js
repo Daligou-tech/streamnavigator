@@ -47,6 +47,7 @@ const {
 } = require('./_lib/hoa-engine');
 
 const { isTestEmail } = require('./_lib/test-submissions');
+const { emailScorecardLink } = require('./_lib/scorecard-link');
 
 const AnthropicSDK = require('@anthropic-ai/sdk');
 const Anthropic = AnthropicSDK.default || AnthropicSDK;
@@ -378,7 +379,7 @@ module.exports = async function handler(req, res) {
       return;
     }
 
-    const { toolInput, response } = await runToCompletion(client, {
+    const { toolInput, response, usage } = await runToCompletion(client, {
       system: SYSTEM,
       maxTokens: MAX_TOKENS,
       effort: SCORECARD_EFFORT,
@@ -409,24 +410,40 @@ module.exports = async function handler(req, res) {
     const quoteVerified = Boolean(needle) && haystack.includes(needle);
     if (!quoteVerified) scorecard.quote = '';
 
-    await admin
-      .from('navigator_submissions')
-      .update({
-        form_data: { stage: 'scorecard', ip_hash: ipHash, scorecard },
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', submission.id);
-
-    res.status(200).json({
-      ok: true,
-      id: submission.id,
-      token: submission.access_token,
+    // Everything the page needs to draw the result, stored so that
+    // api/hoa-scorecard-resume.js can return the same thing later.
+    const result = {
       scorecard,
       evidence: evidence.slice(0, 3),
       quote_verified: quoteVerified,
       documents_analysed: documentBlocks.length,
       not_analysed: notAnalysed,
       resale_package_checklist: RESALE_PACKAGE_ITEMS,
+    };
+    const formData = {
+      stage: 'scorecard', ip_hash: ipHash, ...result, model_usage: { free_check: usage },
+    };
+    const { error: saveError } = await admin
+      .from('navigator_submissions')
+      .update({ form_data: formData, updated_at: new Date().toISOString() })
+      .eq('id', submission.id);
+
+    // Awaited, so the page only says "we emailed you" when we did. It never
+    // throws, and it is skipped when there is no saved result to come back to.
+    const emailed = saveError ? 'not_saved' : await emailScorecardLink(admin, {
+      id: submission.id,
+      access_token: submission.access_token,
+      product: 'hoa',
+      email,
+      form_data: formData,
+    });
+
+    res.status(200).json({
+      ok: true,
+      id: submission.id,
+      token: submission.access_token,
+      ...result,
+      resume_link_emailed: emailed === 'sent',
     });
   } catch (err) {
     console.error('[hoa-scorecard]', err.message);
