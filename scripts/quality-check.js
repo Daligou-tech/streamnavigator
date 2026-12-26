@@ -14,8 +14,9 @@
  *   node scripts/quality-check.js hoa     runs the free HOA check on two documents
  *                                         with known answers and marks the result
  *
- * Exit codes: 0 = working, 1 = a problem, 2 = closed on purpose (the site said
- * 503 because the model provider is unavailable, and it sends its own alert for that).
+ * Exit codes: 0 = working, 1 = a problem, 2 = the HOA check is closed on purpose
+ * (the site said 503 because the model provider is unavailable, and it sends its
+ * own alert for that).
  *
  * SITE_URL overrides the site. Run by .github/workflows/quality-check.yml.
  *
@@ -177,11 +178,10 @@ async function checkPages() {
 
   // An empty form writes no row, and the answer says whether orders are open:
   // 400 = open and validating, 503 = closed because reports can't be written.
-  let closed = false;
   try {
     const intake = await post('/api/navigator-intake', { product: 'home-maintenance', formData: {} });
-    closed = intake.status === 503;
-    if (!closed && intake.status !== 400) problems.push(`order form: an empty order got ${intake.status}, expected 400`);
+    if (intake.status === 503) console.log('Orders are closed: the site says reports are temporarily unavailable.');
+    else if (intake.status !== 400) problems.push(`order form: an empty order got ${intake.status}, expected 400`);
     const upload = await post('/api/navigator-upload-url', {
       product: 'hoa', filename: 'quality-check.pdf', contentType: 'application/pdf', size: 1000,
     });
@@ -189,7 +189,7 @@ async function checkPages() {
   } catch (err) {
     problems.push('order form or uploads: the server did not answer');
   }
-  return { problems, closed: closed && !problems.length };
+  return { problems };
 }
 
 // ---------- the free HOA check ----------
@@ -239,7 +239,7 @@ async function main() {
     console.error(`${problems.length} problem(s) on ${SITE}:\n${problems.map((p) => `  ${p}`).join('\n')}`);
     process.exitCode = 1;
   } else if (closed) {
-    console.log('Orders are closed: the site says reports are temporarily unavailable.');
+    console.log('Not checked: the site says the free check is temporarily unavailable.');
     process.exitCode = 2;
   } else {
     console.log(`All good on ${SITE}.`);
