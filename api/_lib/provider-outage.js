@@ -42,6 +42,7 @@ const OUTAGE_PATTERNS = [
   /insufficient (?:quota|credit|funds)/i,
   /rate[_ -]?limit/i,
   /\boverloaded\b/i,
+  /\bapi error 402\b/i, // Vercel AI Gateway: no credit, or a budget is spent
   /\bapi error 429\b/i,
   /\bapi error 5\d\d\b/i,
   /\b(?:ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED)\b/,

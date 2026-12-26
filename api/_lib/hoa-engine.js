@@ -66,6 +66,7 @@ const Anthropic = AnthropicSDK.default || AnthropicSDK;
 const { toFile } = AnthropicSDK;
 const { getSupabaseAdmin } = require('./supabaseAdmin');
 const { sendFailureAlert } = require('./alerts');
+const { claudeFetch, documentSource } = require('./claude');
 const { emptyUsage, addUsage } = require('./model-cost');
 
 // Opus 5 rather than the Sonnet 5 the shared engine uses. On a $79 report
@@ -1196,7 +1197,7 @@ function classifyFailure(err) {
 function anthropicClient() {
   const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
   if (!ANTHROPIC_API_KEY) throw new Error('Missing ANTHROPIC_API_KEY env var');
-  return new Anthropic({ apiKey: ANTHROPIC_API_KEY });
+  return new Anthropic({ apiKey: ANTHROPIC_API_KEY, fetch: claudeFetch });
 }
 
 async function fetchSubmission(admin, submissionId) {
@@ -1266,8 +1267,8 @@ async function analyseOneDocument(client, admin, { path, title, context, index, 
   const mediaType = guessMediaType(path);
   const buffer = Buffer.from(await fileBlob.arrayBuffer());
 
-  const uploaded = await client.files.upload({
-    file: await toFile(buffer, basename(path), { type: mediaType }),
+  const { source, fileId } = await documentSource(client, {
+    buffer, mediaType, toUpload: () => toFile(buffer, basename(path), { type: mediaType }),
   });
 
   try {
@@ -1275,7 +1276,7 @@ async function analyseOneDocument(client, admin, { path, title, context, index, 
     if (mediaType === 'application/pdf') {
       block = {
         type: 'document',
-        source: { type: 'file', file_id: uploaded.id },
+        source,
         title,
         citations: { enabled: true },
       };
@@ -1284,7 +1285,7 @@ async function analyseOneDocument(client, admin, { path, title, context, index, 
       // notice photographed on a phone is a real case — but findings resting
       // on one will have no evidence to reference, which the model is told
       // to flag.
-      block = { type: 'image', source: { type: 'file', file_id: uploaded.id } };
+      block = { type: 'image', source };
     }
 
     const header = [
@@ -1309,9 +1310,11 @@ async function analyseOneDocument(client, admin, { path, title, context, index, 
   } finally {
     // The buyer's documents have no reason to sit in the org's file store
     // once this pass has read them.
-    await client.files.delete(uploaded.id).catch((e) => {
-      console.warn(`[hoa-engine] could not delete file ${uploaded.id}: ${e.message}`);
-    });
+    if (fileId) {
+      await client.files.delete(fileId).catch((e) => {
+        console.warn(`[hoa-engine] could not delete file ${fileId}: ${e.message}`);
+      });
+    }
   }
 }
 

@@ -14,6 +14,7 @@
 'use strict';
 
 const audit = require('./closing-audit');
+const { claudeFetch } = require('./claude');
 
 // Benchmarking is retired. Every fee reports cannot-benchmark, everywhere.
 //
@@ -409,7 +410,7 @@ function unwrapToolInput(input, expectedKeys) {
 }
 
 async function callAnthropic({ apiKey, system, tools, contentBlocks, maxTokens = 8000 }) {
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
+  const response = await claudeFetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',

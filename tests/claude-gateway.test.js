@@ -1,0 +1,146 @@
+'use strict';
+// CLAUDE_VIA=gateway sends the same request through Vercel AI Gateway; without
+// it, nothing about how the site talks to Anthropic changes.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const Anthropic = require('@anthropic-ai/sdk').default;
+const claude = require('../api/_lib/claude');
+const health = require('../api/_lib/provider-health');
+const { isProviderOutage } = require('../api/_lib/provider-outage');
+
+const DIRECT = 'https://api.anthropic.com/v1/messages';
+const GATEWAY = 'https://ai-gateway.vercel.sh/v1/messages';
+const CONTEXT = Symbol.for('@vercel/request-context');
+const init = () => ({
+  method: 'POST',
+  headers: { 'content-type': 'application/json', 'x-api-key': 'old-key', 'anthropic-version': '2023-06-01' },
+  body: JSON.stringify({ model: 'claude-sonnet-5', max_tokens: 1, messages: [] }),
+});
+const reply = (status, body) => async () => ({ ok: status < 300, status, text: async () => body });
+
+process.env.ANTHROPIC_API_KEY = 'old-key';
+test.beforeEach(() => {
+  process.env.CLAUDE_VIA = 'gateway';
+  claude._setGetToken(async () => 'site-token');
+});
+
+test('without the setting the request is passed on untouched', async () => {
+  delete process.env.CLAUDE_VIA;
+  const sent = init();
+  let got;
+  await claude.claudeFetch(DIRECT, sent, async (...args) => { got = args; });
+  assert.equal(got[0], DIRECT);
+  assert.equal(got[1], sent);
+});
+
+test('through the gateway: identity token, no key, Anthropic only, nothing retained', async () => {
+  let got;
+  await claude.claudeFetch(DIRECT, init(), async (...args) => { got = args; });
+  assert.equal(got[0], GATEWAY);
+  assert.equal(got[1].headers.get('authorization'), 'Bearer site-token');
+  assert.equal(got[1].headers.get('x-api-key'), null);
+  assert.equal(got[1].headers.get('anthropic-version'), '2023-06-01');
+  assert.deepEqual(JSON.parse(got[1].body), {
+    model: 'anthropic/claude-sonnet-5', max_tokens: 1, messages: [],
+    providerOptions: { gateway: { only: ['anthropic'], zeroDataRetention: true } },
+  });
+});
+
+test('the token comes from the running function, and is read again for every request', async () => {
+  claude._setGetToken(() => require('@vercel/oidc').getVercelOidcToken());
+  const jwt = (n) => `h.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600, n })).toString('base64url')}.s`;
+  const seen = [];
+  try {
+    for (const token of [jwt(1), jwt(2)]) {
+      globalThis[CONTEXT] = { get: () => ({ headers: { 'x-vercel-oidc-token': token } }) };
+      await claude.claudeFetch(DIRECT, init(), async (_, i) => { seen.push(i.headers.get('authorization')); });
+    }
+  } finally { delete globalThis[CONTEXT]; }
+  assert.deepEqual(seen, [`Bearer ${jwt(1)}`, `Bearer ${jwt(2)}`]);
+});
+
+test('the SDK the HOA engine uses streams through the gateway', async () => {
+  const events = [
+    { type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', model: 'claude-opus-5', content: [], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } } },
+    { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'read' } },
+    { type: 'content_block_stop', index: 0 },
+    { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 2 } },
+    { type: 'message_stop' },
+  ].map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
+  const realFetch = global.fetch;
+  let got;
+  global.fetch = async (...args) => { got = args; return new Response(events, { headers: { 'content-type': 'text/event-stream' } }); };
+  try {
+    const client = new Anthropic({ apiKey: 'old-key', fetch: claude.claudeFetch });
+    const message = await client.messages.stream({ model: 'claude-opus-5', max_tokens: 9, messages: [{ role: 'user', content: 'x' }] }).finalMessage();
+    assert.equal(message.content[0].text, 'read');
+  } finally { global.fetch = realFetch; }
+  assert.equal(got[0], GATEWAY);
+  assert.equal(got[1].headers.get('x-api-key'), null);
+  assert.equal(JSON.parse(got[1].body).model, 'anthropic/claude-opus-5');
+});
+
+test('documents go inside the request, because the gateway has no file store', async () => {
+  const file = { buffer: Buffer.from('%PDF'), mediaType: 'application/pdf', toUpload: async () => 'f' };
+  const client = { files: { upload: async () => ({ id: 'file_1' }) } };
+  assert.deepEqual(await claude.documentSource(client, file), {
+    source: { type: 'base64', media_type: 'application/pdf', data: 'JVBERg==' }, fileId: null,
+  });
+  delete process.env.CLAUDE_VIA;
+  assert.deepEqual(await claude.documentSource(client, file), {
+    source: { type: 'file', file_id: 'file_1' }, fileId: 'file_1',
+  });
+});
+
+test('no credit, a spent budget or a refused sign-in closes checkout', async () => {
+  for (const [status, reason] of [[402, 'gateway_billing'], [403, 'gateway_billing'], [401, 'gateway_auth']]) {
+    health._setFetch(reply(status, '{}'));
+    assert.deepEqual(await health.canTakePaidWork(), { ok: false, reason });
+  }
+  health._setFetch(reply(529, 'overloaded'));
+  assert.equal((await health.canTakePaidWork()).ok, true);
+});
+
+test('the gateway is checked even where no Anthropic key is set', async () => {
+  delete process.env.ANTHROPIC_API_KEY;
+  try {
+    health._setFetch(reply(402, '{}'));
+    assert.equal((await health.canTakePaidWork()).ok, false);
+  } finally { process.env.ANTHROPIC_API_KEY = 'old-key'; }
+});
+
+test('a missing identity token closes checkout instead of looking like a network error', async () => {
+  claude._setGetToken(async () => { throw new Error('no token'); });
+  health._setFetch(async (_, i) => reply(i.headers.get('authorization').trim() === 'Bearer' ? 401 : 200, '{}')());
+  assert.deepEqual(await health.canTakePaidWork(), { ok: false, reason: 'gateway_auth' });
+});
+
+test('running out of gateway credit mid-report waits rather than refunds', () => {
+  assert.equal(isProviderOutage(new Error('Anthropic API error 402: {"error":"x"}')), true);
+});
+
+test('the owner is told how to fix each gateway outage', async () => {
+  Object.assign(process.env, { RESEND_API_KEY: 'r', RESEND_FROM_EMAIL: 'a@example.com', ALERT_EMAIL_TO: 'b@example.com' });
+  const { sendOutageAlert } = require('../api/_lib/alerts');
+  const realFetch = global.fetch;
+  const texts = [];
+  global.fetch = async (_, i) => { texts.push(JSON.parse(i.body).text); return { ok: true }; };
+  try {
+    for (const reason of ['gateway_billing', 'gateway_auth']) assert.equal(await sendOutageAlert({ reason, since: 'now' }), true);
+  } finally { global.fetch = realFetch; }
+  assert.match(texts[0], /add credit/);
+  assert.match(texts[1], /OIDC/);
+});
+
+test('no engine calls Anthropic around the switch', () => {
+  const root = path.join(__dirname, '..', 'api');
+  for (const file of fs.readdirSync(root, { recursive: true }).filter((f) => f.endsWith('.js'))) {
+    const src = fs.readFileSync(path.join(root, file), 'utf8');
+    assert.doesNotMatch(src, /\bfetch\('https:\/\/api\.anthropic\.com/, file);
+    assert.doesNotMatch(src, /opts\.fetch \|\| fetch\b/, file);
+    for (const [call] of src.matchAll(/new Anthropic\([^)]*\)/g)) assert.match(call, /claudeFetch/, file);
+  }
+});

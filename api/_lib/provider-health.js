@@ -26,6 +26,8 @@ const BILLING_PATTERNS = [
   /insufficient (?:quota|credit|funds)/i,
 ];
 
+const { claudeFetch, viaGateway } = require('./claude');
+
 const HEALTHY_TTL_MS = 10 * 60 * 1000;
 const UNHEALTHY_TTL_MS = 2 * 60 * 1000;
 const PROBE_MODEL = 'claude-sonnet-5'; // the model the engines use
@@ -38,15 +40,24 @@ function _setFetch(fn) { fetchImpl = fn; cache = null; }
 
 async function probe() {
   const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) return { ok: true, unverified: true };
+  if (!key && !viaGateway()) return { ok: true, unverified: true };
   try {
-    const r = await fetchImpl('https://api.anthropic.com/v1/messages', {
+    const r = await claudeFetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
-      headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      headers: { 'x-api-key': key || '', 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify({ model: PROBE_MODEL, max_tokens: 1, messages: [{ role: 'user', content: 'ok' }] }),
       signal: AbortSignal.timeout(5000),
-    });
+    }, fetchImpl);
     if (r.ok) return { ok: true };
+    if (viaGateway()) {
+      console.warn(`[provider-health] gateway refused ${r.status}: ${(await r.text().catch(() => '')).slice(0, 300)}`);
+      // 402 is no credit or a spent budget; 403 is a team not cleared to buy
+      // this model, which credit also fixes.
+      // https://vercel.com/docs/ai-gateway/faq
+      if (r.status === 401) return { ok: false, reason: 'gateway_auth' };
+      if (r.status === 402 || r.status === 403) return { ok: false, reason: 'gateway_billing' };
+      return { ok: true, unverified: true };
+    }
     if (r.status === 401) return { ok: false, reason: 'provider_auth' };
     const text = await r.text().catch(() => '');
     if (BILLING_PATTERNS.some((re) => re.test(text))) return { ok: false, reason: 'provider_billing' };
