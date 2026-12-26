@@ -32,7 +32,7 @@ const RANK = { Low: 0, Moderate: 1, High: 2, Critical: 3 };
 const NO_SIGNALS = {
   unit_count: 84,
   delinquency_rate_pct: -1,
-  annual_dues_per_unit: -1,
+  monthly_dues_per_unit: -1,
   special_assessment_announced: false,
   association_borrowing: false,
   material_litigation: false,

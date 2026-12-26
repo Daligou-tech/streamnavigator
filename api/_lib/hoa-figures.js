@@ -124,6 +124,16 @@ const BUILDING_SCHEMA = object({
   }),
 }, 'Facts about the building, only as the documents state them. Never work out whether a rule applies: our own code does that.');
 
+const INSURANCE_SCHEMA = object({
+  peril: { type: 'string', description: 'What the largest deductible on the association\'s property policy applies to, as printed: "Named storm". Empty string if no deductible is printed.' },
+  deductible_percent: { type: 'number', description: 'That deductible as a percentage, as printed, or -1.' },
+  insured_value: { type: 'number', description: 'The insured value in dollars that the percentage applies to, as printed, or -1.' },
+  deductible_amount: { type: 'number', description: 'That deductible in dollars, only if a document prints it, or -1.' },
+  previous_deductible: { type: 'number', description: 'The deductible in dollars before it, as printed, or -1.' },
+  evidence_ids: EVIDENCE,
+  pinpoint: PINPOINT,
+}, 'The largest property insurance deductible, in force or quoted.');
+
 // The model writes these where a sentence needs a figure worked out from others.
 const PLACEHOLDERS = {
   percent_funded: 'reserves held as a share of the fully funded balance, all pools together',
@@ -132,6 +142,8 @@ const PLACEHOLDERS = {
   contribution_shortfall: 'recommended yearly contribution less the budgeted one',
   contribution_shortfall_per_unit: 'the same, per unit',
   largest_job_per_unit: 'the largest component\'s cost, per unit',
+  deductible_total: 'the largest insurance deductible, in dollars',
+  deductible_per_unit: 'the same, per unit',
   short_term_per_unit: 'the 12-month estimate per unit',
   mid_term_per_unit: 'the one-to-five-year estimate per unit',
 };
@@ -388,6 +400,27 @@ function reservesEntry(report, pos, figures) {
   };
 }
 
+// What owners could be asked for after a loss. Not a bill, and not scored: the
+// insurance_red_flag signal already is.
+function deductibleTotal(ins) {
+  if (known(ins.deductible_amount) && ins.deductible_amount > 0) return ins.deductible_amount;
+  return ins.deductible_percent > 0 && ins.insured_value > 0 ? (ins.insured_value * ins.deductible_percent) / 100 : null;
+}
+
+function insuranceEntry(ins, figures) {
+  return {
+    title: `Insurance deductible${ins.peril ? `: ${ins.peril}` : ''}`,
+    rows: rows([
+      ['Deductible', ins.deductible_percent > 0 ? `${ins.deductible_percent}%${ins.insured_value > 0 ? ` of ${usd(ins.insured_value)}` : ''}` : ''],
+      ['In dollars', figures.deductible_total], ['Per unit', figures.deductible_per_unit],
+      ['Deductible before', ins.previous_deductible > 0 ? usd(ins.previous_deductible) : ''],
+      ['Ask for', figures.deductible_total ? '' : 'The insurance declarations page, with the insured value'],
+    ]),
+    text: ['This matters only after a loss of that kind. The association pays this much before insurance does, and owners may be asked for an equal or declared share.'],
+    asks: /insurance/i, citations: list(ins.citations), pinpoint: ins.pinpoint, sources: [],
+  };
+}
+
 function buildChecks(report, pos, figures, now) {
   const b = (report.risk_signals || {}).building || {};
   const florida = b.in_florida === 'Yes';
@@ -398,6 +431,8 @@ function buildChecks(report, pos, figures, now) {
     entries.push(inspectionEntry(b, applies, now));
   }
   entries.push(reservesEntry(report, pos, figures));
+  const ins = (report.risk_signals || {}).insurance || {};
+  if (figures.deductible_total || ins.deductible_percent > 0) entries.push(insuranceEntry(ins, figures));
   if (florida && b.association_type === 'Condominium') {
     entries.push({
       title: 'What a Florida condo seller owes you',
@@ -492,6 +527,16 @@ function applyHoaFigures(report, now = new Date()) {
   const { pos, figures } = reserveStrings(rh, units);
   figures.largest_job_per_unit = sig.largest_component_cost > 0 && units ? usd(sig.largest_component_cost / units) : '';
 
+  const deductible = deductibleTotal(sig.insurance || {});
+  figures.deductible_total = orBlank(deductible);
+  figures.deductible_per_unit = deductible !== null && units ? usd(deductible / units) : '';
+
+  for (const fee of list((report.restrictions || {}).fees_at_closing)) {
+    if (fee.months_of_dues > 0 && sig.monthly_dues_per_unit > 0) {
+      fee.amount = `${usd(fee.months_of_dues * sig.monthly_dues_per_unit)} (${fee.amount}, at ${usd(sig.monthly_dues_per_unit)} a month)`;
+    }
+  }
+
   for (const [key, name] of [['short_term_risk', 'short_term_per_unit'], ['mid_term_risk', 'mid_term_per_unit']]) {
     const risk = report[key];
     if (!risk) continue;
@@ -519,12 +564,13 @@ function applyHoaFigures(report, now = new Date()) {
 function untracedFigures(report, sourceText) {
   const amounts = (text) => (String(text).match(/\$\s?\d[\d,]*(?:\.\d+)?/g) || [])
     .map((m) => Number(m.replace(/[$,\s]/g, '')));
-  const { checks, reserve_health: rh, short_term_risk: soon, mid_term_risk: later, evidence, ...prose } = report;
-  const allowed = new Set(amounts(`${sourceText} ${JSON.stringify([checks, rh, soon, later])}`));
+  const { checks, reserve_health: rh, short_term_risk: soon, mid_term_risk: later, evidence, risk_score_basis: basis, ...prose } = report;
+  const feeSums = list((report.restrictions || {}).fees_at_closing).filter((f) => f.months_of_dues > 0).map((f) => f.amount);
+  const allowed = new Set(amounts(`${sourceText} ${JSON.stringify([checks, rh, soon, later, basis, feeSums])}`));
   return [...new Set(amounts(JSON.stringify(prose)))].filter((n) => !allowed.has(n));
 }
 
 module.exports = {
-  known, usd, pct, object, reserveFields, BUILDING_SCHEMA, PLACEHOLDERS, NO_ARITHMETIC,
+  known, usd, pct, object, reserveFields, BUILDING_SCHEMA, INSURANCE_SCHEMA, PLACEHOLDERS, NO_ARITHMETIC,
   reserveStrings, fillPlaceholders, reservePosition, reserveTest, structuralReasons, applyHoaFigures, untracedFigures,
 };

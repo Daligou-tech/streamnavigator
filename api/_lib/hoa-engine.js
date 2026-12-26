@@ -102,7 +102,7 @@ const LIKELIHOODS = ['Unlikely', 'Possible', 'Likely', 'Already announced', 'Can
 // documents" prompt, and it is deliberately expressed as signals to look
 // for rather than as thresholds to apply mechanically.
 const {
-  object, reserveFields, BUILDING_SCHEMA, PLACEHOLDERS, NO_ARITHMETIC, pct,
+  object, reserveFields, BUILDING_SCHEMA, INSURANCE_SCHEMA, PLACEHOLDERS, NO_ARITHMETIC, pct,
   structuralReasons, applyHoaFigures, untracedFigures,
 } = require('./hoa-figures');
 
@@ -258,7 +258,9 @@ association; stories; year built or certificate of occupancy; any structural
 integrity reserve study (SIRS) and its date; any milestone, recertification or
 other structural inspection, its date, result and repair deadline; budgeted
 yearly income from owner assessments; the yearly amount budgeted for reserves;
-and any part of that assessment income shown separately as reserves, special
+any percentage insurance deductible with the insured
+value it applies to and the deductible before it; and any part of that
+assessment income shown separately as reserves, special
 assessments, utilities or incidental income. If a pool's fully funded balance
 is not printed but its components are, copy each one's cost, useful life and
 remaining life.
@@ -361,7 +363,7 @@ const REPORT_TOOL = {
         properties: {
           unit_count: { type: 'number', description: 'Total units in the association, or -1.' },
           delinquency_rate_pct: { type: 'number', description: 'Owner delinquency rate as a percentage, or -1.' },
-          annual_dues_per_unit: { type: 'number', description: 'Annual regular assessment per unit in dollars (monthly dues x 12), or -1.' },
+          monthly_dues_per_unit: { type: 'number', description: 'Regular monthly assessment per unit in dollars, as printed for the current budget, or -1. Also -1 when it differs between units.' },
           special_assessment_announced: {
             type: 'boolean',
             description: 'True only if a special assessment has actually been levied, voted, or formally announced in these documents. A board DISCUSSING one is not this — put that in the minutes findings.',
@@ -391,13 +393,14 @@ const REPORT_TOOL = {
             description: 'Year the reserve study was performed, or -1. A study more than about three years old weakens every figure drawn from it.',
           },
           building: BUILDING_SCHEMA,
+          insurance: INSURANCE_SCHEMA,
           evidence_ids: { type: 'array', items: { type: 'integer' } },
         },
         required: [
-          'unit_count', 'delinquency_rate_pct', 'annual_dues_per_unit',
+          'unit_count', 'delinquency_rate_pct', 'monthly_dues_per_unit',
           'special_assessment_announced', 'association_borrowing', 'material_litigation',
           'insurance_red_flag', 'largest_component_due_months', 'largest_component_cost',
-          'reserve_study_year', 'building', 'evidence_ids',
+          'reserve_study_year', 'building', 'insurance', 'evidence_ids',
         ],
       },
       headline: {
@@ -495,10 +498,11 @@ const REPORT_TOOL = {
               properties: {
                 label: { type: 'string' },
                 amount: { type: 'string', description: 'As written, e.g. "$1,200" or "two months of assessments".' },
+                months_of_dues: { type: 'number', description: 'When the amount is set as a number of months of the regular assessment, that number, or -1. Our code works out the dollars.' },
                 payer: { type: 'string', description: 'Who the documents say pays it, or empty string if unstated.' },
                 evidence_ids: { type: 'array', items: { type: 'integer' } },
               },
-              required: ['label', 'amount', 'payer', 'evidence_ids'],
+              required: ['label', 'amount', 'months_of_dues', 'payer', 'evidence_ids'],
             },
           },
           use_restrictions: {
