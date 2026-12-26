@@ -233,6 +233,32 @@ test('a signal that did fire still scores when reserves are unknown', () => {
   assert.equal(computed, true);
 });
 
+// --- what percent funded hides ----------------------------------------------
+
+test('a job the reserves will not reach raises the score, however well funded they look', () => {
+  const roof = (months, contribution) => {
+    const report = withSignals({ largest_component_due_months: months, largest_component_cost: 3000000 });
+    Object.assign(report.reserve_health, {
+      percent_funded: '85%', reserve_balance: '$850,000', fully_funded_balance: '$1,000,000',
+      annual_contribution: contribution, recommended_contribution: contribution,
+    });
+    return scoreRisk(report);
+  };
+  assert.equal(roof(24, '$100,000').score, 'High');
+  assert.match(roof(24, '$100,000').basis, /\$3,000,000 component is due in 24 months, when reserves would hold about \$1,050,000/);
+  assert.equal(roof(24, '$1,100,000').score, 'Low', 'planned contributions cover it');
+  assert.equal(roof(24, '').score, 'Moderate', 'contributions unknown: possible, not established');
+  assert.equal(roof(72, '$100,000').score, 'Low', 'outside the five years the report covers');
+});
+
+test('an old reserve study is never the basis for a Low score', () => {
+  const now = new Date('2026-12-26');
+  const old = scoreRisk(withSignals({ reserve_study_year: 2014 }), now);
+  assert.equal(old.score, 'Moderate');
+  assert.match(old.basis, /study is from 2014/);
+  assert.equal(scoreRisk(withSignals({ reserve_study_year: 2023 }), now).score, 'Low');
+});
+
 // --- applying it ------------------------------------------------------------
 
 test('the computed score overwrites the model’s and the badge follows it', () => {

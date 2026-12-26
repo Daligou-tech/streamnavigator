@@ -755,7 +755,7 @@ const RANK = { Low: 0, Moderate: 1, High: 2, Critical: 3 };
 // the association's own figures, so the score can be checked by the customer
 // rather than taken on faith — which is also what makes it worth putting on the
 // marketing page.
-function scoreRisk(report) {
+function scoreRisk(report, now = new Date()) {
   const sig = (report && report.risk_signals) || {};
   const pf = percentFunded(report);
   const reasons = [];
@@ -803,6 +803,23 @@ function scoreRisk(report) {
   }
   const contributed = firstAmount((report.reserve_health || {}).annual_contribution);
   const recommended = firstAmount((report.reserve_health || {}).recommended_contribution);
+  // A job the reserves will not reach. Percent funded cannot show this: an
+  // association can be 85% funded on paper and hold a third of next year's
+  // roof. Sixty months because that is the longer window the report covers.
+  // Planned contributions are counted, and where the documents do not state
+  // them the shortfall is only a possibility.
+  if (KNOWN(sig.largest_component_due_months) && KNOWN(sig.largest_component_cost)
+      && sig.largest_component_due_months > 12 && sig.largest_component_due_months <= 60) {
+    const balance = firstAmount((report.reserve_health || {}).reserve_balance);
+    const projected = balance === null ? null
+      : balance + (contributed || 0) * (sig.largest_component_due_months / 12);
+    if (projected !== null && sig.largest_component_cost > projected) {
+      const usd = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
+      const job = `a ${usd(sig.largest_component_cost)} component is due in ${sig.largest_component_due_months} months`;
+      if (contributed !== null) raise('High', `${job}, when reserves would hold about ${usd(projected)} at the budgeted contribution`);
+      else raise('Moderate', `${job} against ${usd(balance)} in reserves, and the documents do not state what is being added each year`);
+    }
+  }
   if (contributed !== null && recommended !== null && recommended > 0 && contributed < recommended) {
     const short = recommended - contributed;
     raise('Moderate', `the budget funds reserves $${Math.round(short).toLocaleString('en-US')} a year below what the association's own study recommends`);
@@ -815,6 +832,11 @@ function scoreRisk(report) {
   }
   if (String((report.mid_term_risk || {}).likelihood) === 'Likely') {
     raise('Moderate', 'an assessment is assessed as likely within one to five years');
+  }
+
+  const studyAge = now.getUTCFullYear() - sig.reserve_study_year;
+  if (pf !== null && sig.reserve_study_year > 1900 && studyAge > STALE_STUDY_YEARS) {
+    raise('Moderate', `the reserve study is from ${sig.reserve_study_year}, so its figures describe the association about ${studyAge} years ago`);
   }
 
   // --- could anything be computed at all? ----------------------------------

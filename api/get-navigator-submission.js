@@ -124,7 +124,7 @@ module.exports = async function handler(req, res) {
 
   const { data: fresh } = await admin
     .from('navigator_submissions')
-    .select('id, product, status, error, job_state')
+    .select('id, product, status, error, job_state, form_data')
     .eq('id', id)
     .single();
 
@@ -133,7 +133,7 @@ module.exports = async function handler(req, res) {
   // HOA reads each document in its own stage, so how far along it is is a
   // real, knowable fact rather than a guess. Showing it beats a spinner and a
   // rotating message written for a two-minute job: a full package takes up to
-  // 40 minutes, and someone who has just paid $79 needs to see the thing
+  // an hour, and someone who has just paid $79 needs to see the thing
   // moving. Named documents, because "reading your minutes, 4 of 7" tells a
   // customer their upload arrived and is being used.
   if (fresh.product === 'hoa' && fresh.job_state) {
@@ -173,6 +173,8 @@ module.exports = async function handler(req, res) {
       .maybeSingle();
     if (report) {
       result.report = report.report_json;
+      // HOA only, and only if the buyer gave one: the report counts down to it.
+      result.cancellation_date = (fresh.form_data || {}).cancellation_date || null;
     }
   }
 

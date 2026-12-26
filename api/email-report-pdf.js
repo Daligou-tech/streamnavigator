@@ -46,7 +46,7 @@ module.exports = async function handler(req, res) {
 
   const { data: submission, error: subError } = await admin
     .from('navigator_submissions')
-    .select('id, product, status, access_token, email')
+    .select('id, product, status, access_token, email, form_data')
     .eq('id', id)
     .maybeSingle();
 
@@ -84,6 +84,7 @@ module.exports = async function handler(req, res) {
   try {
     pdfBuffer = await buildReportPdfBuffer(reportRow.report_json, {
       generatedAt: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
+      cancellationDate: (submission.form_data || {}).cancellation_date,
     });
   } catch (err) {
     // Logged in full — a silent catch here was exactly the diagnostic gap

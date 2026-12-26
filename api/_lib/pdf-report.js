@@ -12,6 +12,7 @@
 // like this one.
 
 const PDFDocument = require('pdfkit');
+const hoaView = require('../../hoa-report-view');
 
 const COLORS = {
   heading: '#1F1B16',
@@ -61,6 +62,80 @@ function collectLetters(report) {
   return out;
 }
 
+function pdfHeading(doc, text, size) {
+  if (doc.y > 670) doc.addPage();
+  doc.moveDown(0.35);
+  doc.fillColor(COLORS.heading).fontSize(size).font('Helvetica-Bold').text(text, { width: 500 });
+  doc.moveDown(0.2);
+}
+
+function pdfRows(doc, rows) {
+  rows.forEach(([label, value]) => {
+    doc.fillColor(COLORS.muted).fontSize(10).font('Helvetica-Bold').text(`${label}: `, { width: 500, continued: true });
+    doc.fillColor(COLORS.body).fontSize(11).font('Helvetica').text(String(value));
+    doc.moveDown(0.2);
+  });
+}
+
+function pdfList(doc, items) {
+  items.forEach((item) => {
+    addWrappedText(doc, `•  ${item}`, { width: 500 });
+    doc.moveDown(0.25);
+  });
+}
+
+// The HOA report: the same one-screen answer and the same blocks as the web
+// page, because both come from hoa-report-view.js.
+function writeHoaReport(doc, report, cancellationDate) {
+  const a = hoaView.answer(report, { cancellationDate });
+  if (a.deadline) addWrappedText(doc, a.deadline, { width: 500 });
+  pdfHeading(doc, 'The likely bill', 13);
+  pdfRows(doc, a.bill);
+  if (a.rules.length) {
+    pdfHeading(doc, 'Rules that could end the deal', 13);
+    pdfRows(doc, a.rules);
+  }
+  if (a.risks.length) {
+    pdfHeading(doc, 'Top risks', 13);
+    a.risks.forEach((r, i) => {
+      doc.fillColor(COLORS.heading).fontSize(11).font('Helvetica-Bold').text(`${i + 1}. ${r.concern}`, { width: 500 });
+      if (r.money) addWrappedText(doc, r.money, { width: 500 });
+      doc.fillColor(COLORS.muted).fontSize(9).font('Helvetica').text(r.source, { width: 500 });
+      doc.moveDown(0.3);
+    });
+  }
+  pdfHeading(doc, 'What the documents support', 13);
+  addWrappedText(doc, 'Facts sorted by the decision they bear on. We do not tell you whether to buy: that is for you and your agent or attorney.', { width: 500 });
+  a.decision.forEach((d) => {
+    pdfHeading(doc, d.title, 11);
+    pdfList(doc, d.facts.length ? d.facts : ['Nothing we check for was found in these documents.']);
+  });
+  if (a.ask.length || a.documents.length) {
+    pdfHeading(doc, 'Ask for this today', 13);
+    pdfList(doc, a.documents.concat(a.ask));
+  }
+
+  doc.addPage();
+  hoaView.blocks(report).forEach((block) => {
+    pdfHeading(doc, block.title, 13);
+    if (block.items) { pdfList(doc, block.items); return; }
+    block.entries.forEach((entry) => {
+      if (entry.title) pdfHeading(doc, entry.tag ? `${entry.title} (${entry.tag})` : entry.title, 11);
+      pdfRows(doc, entry.rows);
+      entry.text.forEach((t) => { addWrappedText(doc, t, { width: 500 }); doc.moveDown(0.3); });
+      // The first citation carries its quote and the rest are page references,
+      // as on the web page: a cited passage can be a whole page of a ledger.
+      entry.citations.forEach((c, i) => {
+        const quote = i === 0 ? String(entry.pinpoint || c.cited_text || '').replace(/\s+/g, ' ').trim() : '';
+        const shown = quote.length > 260 && !entry.pinpoint ? `${quote.slice(0, 260).replace(/\s+\S*$/, '')}…` : quote;
+        doc.fillColor(COLORS.muted).fontSize(9).font('Helvetica')
+          .text(hoaView.pageRef(c) + (shown ? `: “${shown}”` : ''), { width: 500 });
+      });
+      doc.moveDown(0.5);
+    });
+  });
+}
+
 // Returns a Promise<Buffer> — pdfkit is a stream-based API, so this
 // collects the generated chunks itself rather than exposing a stream to
 // every caller.
@@ -82,6 +157,11 @@ function buildReportPdfBuffer(report, meta) {
         doc.fillColor(COLORS.accent).fontSize(10).font('Helvetica-Bold').text(String(report.headline_tag).toUpperCase());
       }
       doc.moveDown(0.6);
+
+      if (report.risk_score && report.short_term_risk) {
+        writeHoaReport(doc, report, meta && meta.cancellationDate);
+        report = {}; // all of it is written; the generic blocks below have nothing to add
+      }
 
       if (report.summary) {
         addWrappedText(doc, report.summary, { width: 500 });
