@@ -1,0 +1,80 @@
+name: quality check
+
+# Checks the live site the way a customer meets it. See scripts/quality-check.js.
+#
+# Quiet when everything works. A problem opens one issue per check, assigned to
+# the owner so GitHub emails them. The issue gets a comment only when the list of
+# problems changes, and closes itself when the check passes again.
+
+on:
+  schedule:
+    - cron: "41 */3 * * *"  # pages, prices, links, uploads
+    - cron: "11 9 * * *"    # the free HOA check, on two test documents
+  workflow_dispatch:
+    inputs:
+      check:
+        type: choice
+        options: [pages, hoa]
+        default: pages
+  # Proves a change to the check against the live site before it merges.
+  pull_request:
+    paths: [scripts/quality-check.js, scripts/hoa-staging-smoke.js, .github/workflows/quality-check.yml]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: quality-check-${{ github.event.schedule || inputs.check || github.ref }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CHECK: ${{ inputs.check || (github.event.schedule == '11 9 * * *' && 'hoa') || 'pages' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # Uses the Chrome already on the runner, so no browser download.
+      - if: env.CHECK == 'pages'
+        run: npm install --no-save --no-audit --no-fund playwright@1.56
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+
+      - name: check the live site
+        id: check
+        env:
+          REPORT_FILE: ${{ runner.temp }}/report.md
+        run: |
+          code=0
+          node scripts/quality-check.js "$CHECK" || code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: open, update or close the issue
+        if: github.event_name != 'pull_request' && steps.check.outputs.code != '2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE: ${{ steps.check.outputs.code }}
+          REPORT: ${{ runner.temp }}/report.md
+          TITLE: "Quality check: ${{ env.CHECK == 'hoa' && 'the free HOA check is failing' || 'a problem on the live site' }}"
+        run: |
+          set -euo pipefail
+          RUN="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          ISSUE=$(gh issue list --state open --limit 200 --json number,title --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
+          if [ "$CODE" = 0 ]; then
+            if [ -n "$ISSUE" ]; then gh issue close "$ISSUE" --comment "Working again: $RUN"; fi
+          elif [ -z "$ISSUE" ]; then
+            gh issue create --title "$TITLE" --body-file "$REPORT" --assignee "$GITHUB_REPOSITORY_OWNER"
+          elif [ "$(gh issue view "$ISSUE" --json body --jq .body | tr -d '\r')" != "$(cat "$REPORT")" ]; then
+            gh issue edit "$ISSUE" --body-file "$REPORT"
+            { echo "The list of problems changed ($RUN):"; echo; cat "$REPORT"; } | gh issue comment "$ISSUE" --body-file -
+          fi
+
+      - name: fail the run if there was a problem
+        if: steps.check.outputs.code == '1'
+        run: exit 1

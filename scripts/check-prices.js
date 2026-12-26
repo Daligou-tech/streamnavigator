@@ -566,4 +566,7 @@ if (require.main === module) {
 // secret key, so the logic is tested against a stubbed fetch instead — which is
 // the part that has to be right: a dead link, a missing link and a wrong amount
 // must each fail, and a healthy one must pass.
-module.exports = { checkStripeLinks, fetchAllPaymentLinks, linkSuffix, catalogAge };
+module.exports = {
+  checkStripeLinks, fetchAllPaymentLinks, linkSuffix, catalogAge,
+  extractDisplayedPrices, visibleBodyText, // also run against the live pages by quality-check.js
+};
