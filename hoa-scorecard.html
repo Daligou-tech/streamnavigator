@@ -96,6 +96,7 @@ footer{border-top:1px solid var(--rule);padding:26px 0;margin-top:40px;font-size
 .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--rule);border-top-color:var(--ink);border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-right:8px}
 @keyframes sp{to{transform:rotate(360deg)}}
 </style>
+<script src="/navigator-funnel.js" defer></script>
 </head>
 <body>
 <header class="nav">
@@ -313,6 +314,7 @@ footer{border-top:1px solid var(--rule);padding:26px 0;margin-top:40px;font-size
         })
       });
       var data = await resp.json();
+      if (resp.status === 503 && window.trackFunnel) window.trackFunnel('check_unavailable');
       if (!resp.ok || !data.ok) throw new Error(data.error || 'The free check could not be completed.');
 
       render(data);
@@ -334,6 +336,7 @@ footer{border-top:1px solid var(--rule);padding:26px 0;margin-top:40px;font-size
   }
 
   function render(data){
+    if (window.trackFunnel) window.trackFunnel('check_completed');
     var s = data.scorecard || {};
     document.getElementById('form-view').classList.add('hidden');
     document.getElementById('result-view').classList.remove('hidden');
