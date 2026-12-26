@@ -25,8 +25,6 @@
 .hoa-risk-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));}
 .hoa-risk-card{border:1px solid rgba(31,27,22,.14);border-radius:14px;padding:16px 18px;}
 .hoa-risk-card .hoa-window{font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.62;}
-.hoa-risk-card .hoa-likelihood{font-family:'Sora',sans-serif;font-weight:700;font-size:20px;margin:6px 0 8px;}
-.hoa-risk-card .hoa-range{font-weight:600;margin-bottom:6px;}
 .hoa-risk-card p{margin:0;font-size:14px;line-height:1.55;}
 .hoa-finding{border-left:3px solid rgba(31,27,22,.18);padding:2px 0 2px 16px;margin-bottom:20px;}
 .hoa-finding.sev-High,.hoa-finding.sev-Critical{border-left-color:#b4442b;}
@@ -39,14 +37,6 @@
 .hoa-cite-more{display:inline-block;margin-top:6px;padding:0;border:0;background:none;font:inherit;font-size:12px;color:inherit;opacity:.7;text-decoration:underline;cursor:pointer;}
 .hoa-cite-more:hover{opacity:1;}
 .hoa-cite-full{margin-top:8px!important;max-height:320px;overflow:auto;white-space:pre-wrap;font-style:normal!important;font-size:12px;line-height:1.45;background:rgba(31,27,22,.04);border-radius:8px;padding:10px 12px;}
-.hoa-score-basis{font-size:13.5px;line-height:1.6;opacity:.78;margin:10px 0 0;max-width:62ch;}
-.hoa-finding-uncited{border-left-style:dashed;}
-.hoa-cite-none{font-style:italic;opacity:.72;}
-.hoa-restriction-card{border:1px solid rgba(31,27,22,.14);border-radius:14px;padding:16px 18px;margin-bottom:16px;}
-.hoa-restriction-card h4{margin:0 0 10px;font-family:'Sora',sans-serif;font-size:16px;}
-.hoa-restriction-card p{margin:10px 0 0;line-height:1.6;font-size:14px;}
-.hoa-restriction-card ul{margin:0 0 4px;padding-left:18px;font-size:14px;line-height:1.6;}
-.hoa-restriction-headline{margin:0 0 8px!important;font-weight:600;}
 /* Subscription Navigator ledger. Rendered by renderSubscriptionLedger(). */
 .sub-ledger-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1px;
   background:rgba(31,27,22,0.12);border:1px solid rgba(31,27,22,0.22);margin-bottom:18px;}
@@ -78,6 +68,16 @@
 .hoa-restriction-row:first-of-type{border-top:0;}
 .hoa-restriction-key{font-size:12px;letter-spacing:.06em;text-transform:uppercase;opacity:.62;padding-top:2px;}
 @media (max-width:520px){.hoa-restriction-row{grid-template-columns:1fr;}}
+.hoa-deadline{font-weight:700;margin:0 0 6px;}
+.hoa-note,.hoa-source{display:block;font-size:13px;opacity:.72;}
+.hoa-risk-card ul{margin:8px 0 0;padding-left:18px;font-size:14px;line-height:1.5;}
+#hoa-answer h3{margin:22px 0 8px;}
+#hoa-answer li{margin-bottom:8px;}
+#hoa-answer li p{margin:2px 0;font-size:14px;line-height:1.5;}
+.hoa-fold{border-top:1px solid rgba(31,27,22,.14);padding:14px 0;}
+.hoa-fold summary{cursor:pointer;font-family:'Sora',sans-serif;font-weight:600;}
+.hoa-fold[open] summary{margin-bottom:14px;}
+.hoa-fold li{margin-bottom:8px;line-height:1.6;}
 .hoa-disclaimer{font-size:12.5px;line-height:1.6;opacity:.7;margin-top:28px;}
 .hoa-bar{height:6px;border-radius:999px;background:rgba(31,27,22,.10);overflow:hidden;margin:18px auto 10px;max-width:340px;}
 .hoa-bar-fill{height:100%;width:0;border-radius:999px;background:var(--ink,#1F1B16);transition:width .6s ease;}
@@ -108,7 +108,7 @@
           <p id="status-body">One moment.</p>
           <!-- HOA reads each document in its own stage, so progress is a real
                fact we can show instead of a spinner. A full package can take
-               40 minutes; someone who has just paid needs to see it moving. -->
+               an hour; someone who has just paid needs to see it moving. -->
           <div id="hoa-progress" hidden>
             <div class="hoa-bar"><div class="hoa-bar-fill" id="hoa-bar-fill"></div></div>
             <p class="hoa-progress-note" id="hoa-progress-note"></p>
@@ -129,27 +129,12 @@
           <div id="numbers-grid" class="report-numbers-grid"></div>
         </div>
 
-        <!-- HOA Navigator only. Populated by renderHoaExtras() when the
-             report carries the HOA-specific fields; stays hidden for every
-             other product, which renders through the generic path below
-             unchanged. -->
-        <div id="hoa-risk-block" class="report-block" hidden>
-          <h3>⚖️ Special-assessment risk</h3>
-          <div id="hoa-risk-grid" class="hoa-risk-grid"></div>
-        </div>
-
-        <div id="hoa-findings-block" class="report-block" hidden>
-          <h3>🔍 Top concerns, with the pages they came from</h3>
-          <div id="hoa-findings"></div>
-        </div>
-
-        <!-- What the buyer may DO with the unit. Everything above this is
-             about whether the association will send them a bill; this is the
-             half a buyer's attorney reads the bylaws for, and the engine did
-             not look for it at all until 2026-09-13. -->
-        <div id="hoa-restrictions-block" class="report-block" hidden>
-          <h3>📋 What you can and cannot do with the unit</h3>
-          <div id="hoa-restrictions"></div>
+        <!-- HOA Navigator only. Filled by renderHoaReport() from
+             hoa-report-view.js: a one-screen answer, then everything else
+             folded away. The generic blocks below stay hidden for it. -->
+        <div id="hoa-report" hidden>
+          <div id="hoa-answer" class="report-block"></div>
+          <div id="hoa-blocks"></div>
         </div>
 
         <!-- Subscription Navigator only. Populated by renderSubscriptionLedger()
@@ -227,6 +212,7 @@
 
 <div class="toast" id="toast"><span class="ico">✓</span> <span id="toast-text"></span></div>
 <script src="/navigator-shared.js"></script>
+<script src="/hoa-report-view.js"></script>
 <script>
 (function(){
   var NAV = [
@@ -350,7 +336,7 @@
     bodyEl.textContent = progress.current_document
       ? 'Currently reading: ' + progress.current_document
       : 'Reading your documents one at a time.';
-    note.textContent = 'Each document is read on its own, so a full package takes longer than a single file — usually 10 to 40 minutes. You can close this page; your report will be here when you come back.';
+    note.textContent = 'Each document is read on its own, so a full package takes longer than a single file — usually 10 minutes to an hour. You can close this page; your report will be here when you come back.';
   }
 
   // Generic renderer for the shared report shape produced by
@@ -436,46 +422,6 @@
     });
   }
 
-  function riskCard(windowLabel, risk){
-    var card = document.createElement('div');
-    card.className = 'hoa-risk-card';
-
-    var w = document.createElement('div');
-    w.className = 'hoa-window';
-    w.textContent = windowLabel;
-    card.appendChild(w);
-
-    var l = document.createElement('div');
-    l.className = 'hoa-likelihood';
-    l.textContent = risk.likelihood || 'Cannot assess';
-    card.appendChild(l);
-
-    var low = risk.estimated_per_unit_low, high = risk.estimated_per_unit_high;
-    if (low || high) {
-      var r = document.createElement('div');
-      r.className = 'hoa-range';
-      r.textContent = (low && high) ? (low + ' – ' + high + ' per unit (estimate)') : ((low || high) + ' per unit (estimate)');
-      card.appendChild(r);
-    }
-
-    if (risk.rationale) {
-      var p = document.createElement('p');
-      p.textContent = risk.rationale;
-      card.appendChild(p);
-    }
-    if (risk.basis) {
-      var b = document.createElement('p');
-      b.style.marginTop = '8px';
-      b.style.opacity = '.72';
-      b.textContent = 'Basis: ' + risk.basis;
-      card.appendChild(b);
-    }
-    appendCitations(card, risk.citations, null);
-    return card;
-  }
-
-  // HOA-specific progressive enhancement. Reports from every other product
-  // have no risk_score and skip this entirely.
   // Subscription Navigator's per-line ledger.
   //
   // Rendered from report.subscription_analysis — what navigator-subscription-
@@ -602,205 +548,99 @@
     document.getElementById('sub-ledger-block').hidden = false;
   }
 
-  function renderHoaExtras(report){
-    if (!report || !report.risk_score) return;
-
-    var riskBlock = document.getElementById('hoa-risk-block');
-    var grid = document.getElementById('hoa-risk-grid');
-    grid.innerHTML = '';
-    if (report.short_term_risk) grid.appendChild(riskCard('Next 12 months', report.short_term_risk));
-    if (report.mid_term_risk) grid.appendChild(riskCard('1 – 5 years', report.mid_term_risk));
-    if (grid.children.length) riskBlock.hidden = false;
-
-    var findings = report.findings || [];
-    if (findings.length) {
-      var findingsBlock = document.getElementById('hoa-findings-block');
-      var host = document.getElementById('hoa-findings');
-      host.innerHTML = '';
-      findings.forEach(function(f){
-        var el = document.createElement('div');
-        el.className = 'hoa-finding sev-' + (f.severity || 'Low');
-
-        var h4 = document.createElement('h4');
-        h4.textContent = f.concern || '';
-        if (f.severity) {
-          var sev = document.createElement('span');
-          sev.className = 'hoa-sev';
-          sev.textContent = f.severity;
-          h4.appendChild(sev);
-        }
-        el.appendChild(h4);
-
-        if (f.detail) {
-          var p = document.createElement('p');
-          p.textContent = f.detail;
-          el.appendChild(p);
-        }
-
-        var cites = f.citations || [];
-        if (cites.length) {
-          appendCitations(el, cites, f.pinpoint);
-        } else {
-          // Say so rather than letting an uncited finding read as though it
-          // were sourced. The engine has already moved these below every cited
-          // finding, so the top of the list is what the page promised; this
-          // marks the tail plainly instead of leaving the reader to notice an
-          // absence of page numbers.
-          el.className += ' hoa-finding-uncited';
-          var none = document.createElement('div');
-          none.className = 'hoa-cite hoa-cite-none';
-          none.textContent = 'Drawn from the analysis rather than quoted from a page — check this one against the documents yourself before relying on it.';
-          el.appendChild(none);
-        }
-
-        host.appendChild(el);
-      });
-      findingsBlock.hidden = false;
-    }
-
-    renderHoaRestrictions(report);
-    renderScoreBasis(report);
+  function addText(host, tag, text, className){
+    var el = document.createElement(tag);
+    if (className) el.className = className;
+    el.textContent = text;
+    host.appendChild(el);
+    return el;
   }
 
-  // A labelled row inside the restrictions block. Values that are empty are
-  // skipped entirely rather than rendered as a blank — a row reading "Cap: —"
-  // tells the reader nothing and costs them a line.
-  function restrictionRow(label, value){
-    if (!value || !String(value).trim()) return null;
+  function addRow(host, label, value){
     var row = document.createElement('div');
     row.className = 'hoa-restriction-row';
-    var k = document.createElement('span');
-    k.className = 'hoa-restriction-key';
-    k.textContent = label;
-    var v = document.createElement('span');
-    v.textContent = value;
-    row.appendChild(k);
-    row.appendChild(v);
-    return row;
+    addText(row, 'span', label, 'hoa-restriction-key');
+    addText(row, 'span', value);
+    host.appendChild(row);
   }
 
-  function restrictionCard(title, body){
-    var card = document.createElement('div');
-    card.className = 'hoa-restriction-card';
-    var h = document.createElement('h4');
-    h.textContent = title;
-    card.appendChild(h);
-    if (body) card.appendChild(body);
-    return card;
+  function addList(host, items){
+    var ul = document.createElement('ul');
+    items.forEach(function(item){ addText(ul, 'li', item); });
+    host.appendChild(ul);
   }
 
-  function renderHoaRestrictions(report){
-    var rx = report.restrictions;
-    if (!rx) return;
+  function hoaEntry(entry){
+    var el = document.createElement('div');
+    el.className = 'hoa-finding' + (entry.tag ? ' sev-' + entry.tag : '');
+    if (entry.title) {
+      var h4 = addText(el, 'h4', entry.title);
+      if (entry.tag) addText(h4, 'span', entry.tag, 'hoa-sev');
+    }
+    entry.rows.forEach(function(r){ addRow(el, r[0], r[1]); });
+    entry.text.forEach(function(t){ addText(el, 'p', t); });
+    appendCitations(el, entry.citations, entry.pinpoint);
+    return el;
+  }
 
-    var host = document.getElementById('hoa-restrictions');
+  // The answer a buyer needs before they decide, on one screen. What goes in
+  // it is decided in hoa-report-view.js, which the PDF uses too.
+  function renderHoaAnswer(report){
+    var host = document.getElementById('hoa-answer');
     host.innerHTML = '';
+    var a = hoaReportView.answer(report, { cancellationDate: report.cancellation_date, today: new Date() });
 
-    // --- leasing, which is the one most buyers came for ---------------------
-    var leasing = rx.leasing || {};
-    if (leasing.restricted) {
-      var body = document.createElement('div');
-      var status = document.createElement('p');
-      status.className = 'hoa-restriction-headline';
-      status.textContent = leasing.restricted;
-      body.appendChild(status);
-
-      [['Cap', leasing.cap],
-       ['Currently', leasing.current_status],
-       ['Minimum lease', leasing.minimum_lease_term],
-       ['Must occupy first', leasing.owner_occupancy_requirement],
-       ['Short-term rentals', leasing.short_term_rentals]].forEach(function(pair){
-        var row = restrictionRow(pair[0], pair[1]);
-        if (row) body.appendChild(row);
+    if (a.deadline) addText(host, 'p', a.deadline, 'hoa-deadline');
+    addText(host, 'h3', 'The likely bill');
+    a.bill.forEach(function(r){ addRow(host, r[0], r[1]); });
+    if (a.rules.length) {
+      addText(host, 'h3', 'Rules that could end the deal');
+      a.rules.forEach(function(r){ addRow(host, r[0], r[1]); });
+    }
+    if (a.risks.length) {
+      addText(host, 'h3', 'Top risks');
+      var ol = document.createElement('ol');
+      a.risks.forEach(function(r){
+        var li = document.createElement('li');
+        addText(li, 'strong', r.concern);
+        if (r.money) addText(li, 'p', r.money);
+        addText(li, 'span', r.source, 'hoa-source');
+        ol.appendChild(li);
       });
-
-      if (leasing.detail) {
-        var d = document.createElement('p');
-        d.textContent = leasing.detail;
-        body.appendChild(d);
-      }
-      var card = restrictionCard('Renting the unit out', body);
-      appendCitations(card, leasing.citations, null);
-      host.appendChild(card);
+      host.appendChild(ol);
     }
-
-    // --- money due on closing day -------------------------------------------
-    var fees = rx.fees_at_closing || [];
-    if (fees.length) {
-      var feeBody = document.createElement('div');
-      fees.forEach(function(fee){
-        var row = restrictionRow(
-          fee.label || 'Fee',
-          [fee.amount, fee.payer ? '(' + fee.payer + ')' : ''].filter(Boolean).join(' ')
-        );
-        if (row) feeBody.appendChild(row);
-      });
-      var feeCard = restrictionCard('Due at closing, on top of the purchase price', feeBody);
-      fees.forEach(function(fee){ appendCitations(feeCard, fee.citations, null); });
-      host.appendChild(feeCard);
-    }
-
-    // --- everything else the rules say --------------------------------------
-    var uses = rx.use_restrictions || [];
-    if (uses.length) {
-      var useBody = document.createElement('div');
-      uses.forEach(function(u){
-        var row = restrictionRow(u.topic || 'Rule', u.rule);
-        if (row) useBody.appendChild(row);
-      });
-      var useCard = restrictionCard('House rules worth knowing before you sign', useBody);
-      uses.forEach(function(u){ appendCitations(useCard, u.citations, null); });
-      host.appendChild(useCard);
-    }
-
-    // --- whether a bank will lend here --------------------------------------
-    var fin = rx.financeability || {};
-    var concerns = fin.concerns || [];
-    if (concerns.length || fin.fha_va_status || fin.detail) {
-      var finBody = document.createElement('div');
-      if (concerns.length) {
-        var ul = document.createElement('ul');
-        concerns.forEach(function(c){
-          var liEl = document.createElement('li');
-          liEl.textContent = c;
-          ul.appendChild(liEl);
-        });
-        finBody.appendChild(ul);
-      }
-      var fhaRow = restrictionRow('FHA / VA', fin.fha_va_status);
-      if (fhaRow) finBody.appendChild(fhaRow);
-      if (fin.detail) {
-        var fd = document.createElement('p');
-        fd.textContent = fin.detail;
-        finBody.appendChild(fd);
-      }
-      var finCard = restrictionCard('Financing and resale', finBody);
-      appendCitations(finCard, fin.citations, null);
-      host.appendChild(finCard);
-    }
-
-    if (host.children.length) {
-      document.getElementById('hoa-restrictions-block').hidden = false;
+    addText(host, 'h3', 'What the documents support');
+    addText(host, 'p', 'Facts sorted by the decision they bear on. We do not tell you whether to buy: that is for you and your agent or attorney.', 'hoa-note');
+    var grid = document.createElement('div');
+    grid.className = 'hoa-risk-grid';
+    a.decision.forEach(function(d){
+      var card = document.createElement('div');
+      card.className = 'hoa-risk-card';
+      addText(card, 'div', d.title, 'hoa-window');
+      if (d.facts.length) addList(card, d.facts);
+      else addText(card, 'p', 'Nothing we check for was found in these documents.');
+      grid.appendChild(card);
+    });
+    host.appendChild(grid);
+    if (a.ask.length || a.documents.length) {
+      addText(host, 'h3', 'Ask for this today');
+      addList(host, a.documents.concat(a.ask));
     }
   }
 
-  // The risk score is computed from the association's own figures, so the
-  // reader can check it. Saying which rules fired is the difference between a
-  // score they trust and a score they take on faith.
-  function renderScoreBasis(report){
-    if (!report.risk_score_basis) return;
-    var summaryEl = document.getElementById('report-summary');
-    if (!summaryEl || !summaryEl.parentNode) return;
-    // Rendered once, even if the report view is re-rendered on a poll.
-    var existing = document.getElementById('hoa-score-basis');
-    if (existing) existing.remove();
-    var note = document.createElement('p');
-    note.id = 'hoa-score-basis';
-    note.className = 'hoa-score-basis';
-    note.textContent = (report.risk_score_computed === false)
-      ? report.risk_score_basis
-      : 'How this score was reached: ' + report.risk_score_basis;
-    summaryEl.parentNode.insertBefore(note, summaryEl.nextSibling);
+  function renderHoaReport(report){
+    renderHoaAnswer(report);
+    var host = document.getElementById('hoa-blocks');
+    host.innerHTML = '';
+    hoaReportView.blocks(report).forEach(function(b){
+      var fold = document.createElement('details');
+      fold.className = 'hoa-fold';
+      addText(fold, 'summary', b.title + (b.items && b.items.length > 1 ? ' (' + b.items.length + ')' : ''));
+      if (b.items) addList(fold, b.items);
+      else b.entries.forEach(function(e){ fold.appendChild(hoaEntry(e)); });
+      host.appendChild(fold);
+    });
+    document.getElementById('hoa-report').hidden = false;
   }
 
   // api/_lib/navigator-engine.js now normalises every list field before it
@@ -828,26 +668,7 @@
     return [];
   }
 
-  function renderGenericReport(report){
-    document.getElementById('report-headline').textContent = report.headline || 'Your report';
-    document.getElementById('report-summary').textContent = report.summary || '';
-
-    var tagEl = document.getElementById('report-tag');
-    if (report.headline_tag) {
-      tagEl.hidden = false;
-      tagEl.textContent = report.headline_tag;
-      // The vocabulary here was written for the products that existed at the
-      // time — closing, insurance, buying — and a tag it does not recognise
-      // renders in the neutral style. Landlord Navigator's most urgent possible
-      // badge is "Action required", which matched nothing, so the report that
-      // most needed the warning colour was the one that did not get it.
-      // Extended rather than replaced: every existing product's vocabulary is
-      // still in the list.
-      tagEl.className = 'verdict-pill' + (/high|critical|moderate|above|over|worth shopping|replace|reconsider|denied|concern|action required|unmet|not registered|unregistered|overdue|lapsed|expired|due soon|at risk/i.test(report.headline_tag) ? ' warn' : '');
-    } else {
-      tagEl.hidden = true;
-    }
-
+  function renderReportBody(report){
     var keyNumbers = asArray(report.key_numbers).filter(function(n){ return n && typeof n === 'object'; });
     if (keyNumbers.length) {
       document.getElementById('numbers-block').hidden = false;
@@ -864,7 +685,6 @@
     }
 
     renderSubscriptionLedger(report);
-    renderHoaExtras(report);
 
     var sectionsEl = document.getElementById('report-sections');
     sectionsEl.innerHTML = '';
@@ -903,6 +723,31 @@
       document.getElementById('closing-title').textContent = report.closing_title;
       document.getElementById('closing-body').textContent = report.closing_body;
     }
+  }
+
+  function renderGenericReport(report){
+    document.getElementById('report-headline').textContent = report.headline || 'Your report';
+    var isHoa = Boolean(report.risk_score && report.short_term_risk);
+    document.getElementById('report-summary').textContent = isHoa ? '' : report.summary || '';
+
+    var tagEl = document.getElementById('report-tag');
+    if (report.headline_tag) {
+      tagEl.hidden = false;
+      tagEl.textContent = report.headline_tag;
+      // The vocabulary here was written for the products that existed at the
+      // time — closing, insurance, buying — and a tag it does not recognise
+      // renders in the neutral style. Landlord Navigator's most urgent possible
+      // badge is "Action required", which matched nothing, so the report that
+      // most needed the warning colour was the one that did not get it.
+      // Extended rather than replaced: every existing product's vocabulary is
+      // still in the list.
+      tagEl.className = 'verdict-pill' + (/high|critical|moderate|above|over|worth shopping|replace|reconsider|denied|concern|action required|unmet|not registered|unregistered|overdue|lapsed|expired|due soon|at risk/i.test(report.headline_tag) ? ' warn' : '');
+    } else {
+      tagEl.hidden = true;
+    }
+
+    if (isHoa) renderHoaReport(report);
+    else renderReportBody(report);
 
     document.getElementById('pdf-block').hidden = false;
     maybeAutoSendPdf();
@@ -1160,6 +1005,7 @@
         return;
       }
       if (data.status === 'complete' && data.report) {
+        data.report.cancellation_date = data.cancellation_date;
         renderGenericReport(data.report);
       } else if (data.status === 'paid' || data.status === 'processing') {
         showGeneratingReport(data.progress);

@@ -395,6 +395,11 @@ h3,h4{ font-weight:600; }
           <textarea id="intake-description" placeholder="e.g. Condo built 2005, 120 units, seller says no upcoming assessments..."></textarea>
         </div>
         <div class="field-block">
+          <label for="intake-cancel-by">Last day you can cancel (optional)</label>
+          <input type="date" id="intake-cancel-by">
+          <p class="field-hint">Your contract sets this date. Your report counts down to it. We delete it with your documents after 90 days.</p>
+        </div>
+        <div class="field-block">
           <label>Upload the HOA documents</label>
           <div class="upload-zone" id="upload-zone">
             <div class="upload-ico">📎</div>
@@ -417,7 +422,7 @@ h3,h4{ font-weight:600; }
                minutes end to end on 2026-09-06; a single document took 11. Each
                document is read separately, so the honest promise scales with the
                size of the package rather than quoting a best case. -->
-          <li><span class="tick">✓</span> Delivered automatically — usually 10–15 minutes, up to about 40 for a full document package</li>
+          <li><span class="tick">✓</span> Delivered automatically — usually 10–15 minutes, up to about an hour for a full document package</li>
           <!-- What happens when it does not arrive on time. The machinery was
                already there — api/process-refunds.js returns the money without
                anyone asking, every ten minutes — and the page had never said
@@ -466,7 +471,7 @@ h3,h4{ font-weight:600; }
       </div>
       <div class="faq-item">
         <button class="faq-q">What if it takes longer than you said, or fails? <span class="plus">+</span></button>
-        <div class="faq-a"><div class="faq-a-inner">Each document is read separately, so a large package takes longer — up to about forty minutes. You do not need to wait on the page: the report is emailed to you when it is ready. If it cannot be produced at all, the payment is refunded automatically, without you having to ask or explain. That runs on a schedule rather than on somebody noticing.</div></div>
+        <div class="faq-a"><div class="faq-a-inner">Each document is read separately, so a large package takes longer — up to about an hour. You do not need to wait on the page: the report is emailed to you when it is ready. If it cannot be produced at all, the payment is refunded automatically, without you having to ask or explain. That runs on a schedule rather than on somebody noticing.</div></div>
       </div>
     </div>
   </section>
@@ -562,7 +567,10 @@ h3,h4{ font-weight:600; }
       const submission = await submitNavigatorIntake({
         product: 'hoa',
         email: email,
-        formData: { description: descEl.value.trim() },
+        formData: {
+          description: descEl.value.trim(),
+          cancellation_date: document.getElementById('intake-cancel-by').value || undefined,
+        },
         files: files,
         // A full HOA package can now be tens of megabytes, so a button that
         // just says "Saving…" for a minute looks broken. Name the file being

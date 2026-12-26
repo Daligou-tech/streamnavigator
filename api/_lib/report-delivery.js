@@ -124,6 +124,7 @@ async function deliverReportByEmail(admin, submissionId) {
   try {
     pdfBuffer = await buildReportPdfBuffer(reportForPdf, {
       generatedAt: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
+      cancellationDate: (submission.form_data || {}).cancellation_date,
     });
   } catch (err) {
     console.error(`[report-delivery] PDF build failed for ${submissionId}:`, err.message);
