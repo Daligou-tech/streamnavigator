@@ -1,8 +1,7 @@
+# Private pages carry a noindex tag. They are not blocked here, because a
+# crawler that cannot open a page never sees its noindex.
 User-agent: *
 Allow: /
 Disallow: /api/
-Disallow: /dashboard
-Disallow: /navigator-status
-Disallow: /contractor-report
 
 Sitemap: https://www.streamnavigator.ai/sitemap.xml

@@ -1,0 +1,32 @@
+name: notify search engines
+
+# After a production deploy, submits the pages it changed to IndexNow. See
+# scripts/notify-search.js. Run it by hand to submit every public page.
+
+on:
+  deployment_status:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # A missed ping only delays a crawl, so it must not email anyone.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.deployment.sha || github.sha }}
+          fetch-depth: 2
+      - run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            node scripts/notify-search.js --all
+          else
+            node scripts/notify-search.js $(git diff --name-only HEAD^ HEAD -- '*.html')
+          fi
