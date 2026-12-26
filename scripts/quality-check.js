@@ -232,9 +232,6 @@ async function main() {
   if (!check) throw new Error('usage: quality-check.js pages|hoa');
   const { problems, closed } = await check().catch((err) => ({ problems: [`the check could not finish: ${err.message}`] }));
 
-  // No times or durations in here: the workflow compares this file with the
-  // open issue to decide whether anything has changed.
-  if (process.env.REPORT_FILE) fs.writeFileSync(process.env.REPORT_FILE, problems.map((p) => `- ${p}\n`).join(''));
   if (problems.length) {
     console.error(`${problems.length} problem(s) on ${SITE}:\n${problems.map((p) => `  ${p}`).join('\n')}`);
     process.exitCode = 1;

@@ -2,9 +2,10 @@ name: quality check
 
 # Checks the live site the way a customer meets it. See scripts/quality-check.js.
 #
-# Quiet when everything works. A problem opens one issue per check, assigned to
-# the owner so GitHub emails them. The issue gets a comment only when the list of
-# problems changes, and closes itself when the check passes again.
+# Never emails anyone. A scheduled run stays green even when it finds a problem,
+# because GitHub emails the owner about a red one. The problem is recorded as an
+# error annotation on the run, and the project's quality control thread reads
+# those several times a day and routes them.
 
 on:
   schedule:
@@ -22,7 +23,6 @@ on:
 
 permissions:
   contents: read
-  issues: write
 
 concurrency:
   group: quality-check-${{ github.event.schedule || inputs.check || github.ref }}
@@ -47,34 +47,10 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
 
       - name: check the live site
-        id: check
-        env:
-          REPORT_FILE: ${{ runner.temp }}/report.md
         run: |
           code=0
           node scripts/quality-check.js "$CHECK" || code=$?
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-
-      - name: open, update or close the issue
-        if: github.event_name != 'pull_request' && steps.check.outputs.code != '2'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CODE: ${{ steps.check.outputs.code }}
-          REPORT: ${{ runner.temp }}/report.md
-          TITLE: "Quality check: ${{ env.CHECK == 'hoa' && 'the free HOA check is failing' || 'a problem on the live site' }}"
-        run: |
-          set -euo pipefail
-          RUN="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          ISSUE=$(gh issue list --state open --limit 200 --json number,title --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
-          if [ "$CODE" = 0 ]; then
-            if [ -n "$ISSUE" ]; then gh issue close "$ISSUE" --comment "Working again: $RUN"; fi
-          elif [ -z "$ISSUE" ]; then
-            gh issue create --title "$TITLE" --body-file "$REPORT" --assignee "$GITHUB_REPOSITORY_OWNER"
-          elif [ "$(gh issue view "$ISSUE" --json body --jq .body | tr -d '\r')" != "$(cat "$REPORT")" ]; then
-            gh issue edit "$ISSUE" --body-file "$REPORT"
-            { echo "The list of problems changed ($RUN):"; echo; cat "$REPORT"; } | gh issue comment "$ISSUE" --body-file -
+          if [ "$code" = 1 ]; then
+            echo "::error title=quality check ($CHECK)::Problems found on the live site. They are listed in this run's log."
+            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then exit 1; fi
           fi
-
-      - name: fail the run if there was a problem
-        if: steps.check.outputs.code == '1'
-        run: exit 1
