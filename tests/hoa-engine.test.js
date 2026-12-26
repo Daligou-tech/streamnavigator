@@ -332,11 +332,10 @@ test('risk_score is a typed enum, not free text', () => {
 });
 
 test('the report schema still carries the fields the generic renderer reads', () => {
-  // navigator-status.html renders headline / headline_tag / summary /
-  // key_numbers / sections / missing_or_uncertain / closing_*. The HOA
-  // schema is a superset so that renderer keeps working untouched.
+  // headline and headline_tag are drawn outside the HOA block, and the rest
+  // are read by hoa-report-view.js under the generic names.
   const props = REPORT_TOOL.input_schema.properties;
-  for (const field of ['headline', 'headline_tag', 'summary', 'key_numbers', 'sections', 'missing_or_uncertain', 'closing_title', 'closing_body']) {
+  for (const field of ['headline', 'headline_tag', 'summary', 'missing_or_uncertain', 'closing_title', 'closing_body']) {
     assert.ok(props[field], `generic renderer field "${field}" is missing from the HOA schema`);
   }
 });

@@ -118,6 +118,7 @@ const BUILDING_SCHEMA = object({
     date: { type: 'string', description: 'As printed, or empty string.' },
     detail: { type: 'string', description: 'What it found, in one or two plain sentences, or empty string.' },
     repair_deadline: { type: 'string', description: 'Any date by which repairs must start or finish, as printed, or empty string.' },
+    repair_within_days: { type: 'number', description: 'When that deadline is printed as a number of days from the inspection report, that number, or -1. Our code works out the date.' },
     evidence_ids: EVIDENCE,
     pinpoint: PINPOINT,
   }),
@@ -295,9 +296,10 @@ function reserveTestEntry(rh, pos) {
       ['Not in your documents', missing.join(', and ')],
       ['Ask for', missing.length ? 'The current adopted budget, with the reserve line and the assessment income line' : ''],
     ]),
-    text: ['Fannie Mae asks for at least 15% on condo loans that need its full review, for applications dated on or after January 4, 2027. Before that date it asks for 10%.',
-      test.result === 'Below 15%' && test.afterExclusions === null ? 'A lender may first leave out some income, such as utilities billed to owners. These documents do not list any.' : '',
-      test.result === 'Below 15%' ? 'This does not mean a loan will be refused. A lender can accept a recent reserve study instead when the budget follows its highest recommended contribution. Ask your lender which review this building needs.' : ''].filter(Boolean),
+    text: ['Fannie Mae\'s full condo review needs 15% for loan applications dated January 4, 2027 or later, and 10% before that.',
+      test.result === 'Below 15%' && test.afterExclusions === null ? 'A lender may first leave out income such as utilities billed to owners. These documents list none.' : '',
+      test.result === 'Below 15%' ? 'This does not mean a loan will be refused: a lender can accept a recent reserve study instead. Ask yours which review this building needs.' : ''].filter(Boolean),
+    asks: /budget/,
     citations: list(budget.citations), pinpoint: budget.pinpoint, sources: RESERVE_TEST_SOURCES,
   };
 }
@@ -313,10 +315,21 @@ function studyEntry(b, applies, now) {
         ? 'The latest structural integrity reserve study, or a written statement that none has been completed' : '']]),
     text: [s.detail,
       applies === false ? 'From what the documents say about this building, the Florida requirement does not appear to cover it.'
-        : `Florida requires this study for condo and co-op buildings of three or more habitable stories, at least every 10 years. Associations run by owners that existed on July 1, 2022 had until December 31, 2025, or until December 31, 2026 if they did it together with a milestone inspection due by then.${applies === null ? ' The documents do not settle whether this building is covered.' : ''}`,
+        : `Florida requires one every 10 years for condo and co-op buildings of three or more habitable stories. Owner-run associations that existed on July 1, 2022 had until December 31, 2025, or December 31, 2026 alongside a milestone inspection due by then.${applies === null ? ' The documents do not settle whether this building is covered.' : ''}`,
     ].filter(Boolean),
+    asks: /structural integrity|SIRS/i,
     citations: list(s.citations), pinpoint: s.pinpoint, sources: [SIRS_LAW],
   };
+}
+
+// "within 365 days of the report" as a date, when the report's own date is
+// printed in full. Nothing is guessed from a month or a year alone.
+function repairDeadline(i) {
+  const start = /^[A-Z][a-z]+\.? \d{1,2}, \d{4}$/.test(String(i.date).trim()) ? Date.parse(`${i.date} UTC`) : NaN;
+  if (!(i.repair_within_days > 0) || Number.isNaN(start)) return i.repair_deadline;
+  const due = new Date(start + i.repair_within_days * 86400000)
+    .toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  return `${due}${i.repair_deadline ? ` (${i.repair_deadline})` : ''}`;
 }
 
 function inspectionEntry(b, applies, now) {
@@ -328,40 +341,50 @@ function inspectionEntry(b, applies, now) {
   let law = '';
   if (florida && applies === false) law = 'From what the documents say about this building, the Florida requirement does not appear to cover it.';
   else if (florida) {
-    law = 'Florida requires a milestone inspection of condo and co-op buildings of three or more habitable stories by the end of the year they turn 30, then every 10 years. Some areas set 25 years, and a local building department can extend the date.'
-      + (due ? ` For a building from ${b.year_built}, the first deadline is the end of ${due}.` : ' The documents do not give the year this building was completed.')
+    law = 'Florida requires one for condo and co-op buildings of three or more habitable stories by the end of the year they turn 30 (25 in some areas), then every 10 years.'
+      + (late ? ' A local building department can extend the date.' : '')
+      + (due ? ` Built in ${b.year_built}, this building's first deadline is the end of ${due}.` : ' The documents do not give the year this building was completed.')
       + (applies === null ? ' The documents do not settle whether this building is covered.' : '');
   }
   return {
     title: `${florida ? 'Milestone inspection' : 'Structural inspection'}: ${late ? 'Overdue' : i.status || 'Not in the documents'}`,
-    rows: rows([['Date', i.date], ['Repairs due', i.repair_deadline],
+    rows: rows([['Date', i.date], ['Repair deadline', repairDeadline(i)],
       ['Ask for', /required$/.test(i.status) && /^(Phase|Repairs)/.test(i.status)
         ? 'The full inspection report, the repair contract, and how the repairs will be paid for'
         : absent || i.status === 'Under way' || i.status === 'Stated as not done' ? 'The latest inspection report, or its summary, and the date the next one is due' : '']]),
     text: [i.detail, law,
-      florida && /^(Phase two|Repairs)/.test(i.status) ? 'After a phase two report, Florida requires repairs to start within 365 days.' : ''].filter(Boolean),
+      florida && !i.repair_deadline && /^(Phase two|Repairs)/.test(i.status) ? 'After a phase two report, Florida requires repairs to start within 365 days.' : ''].filter(Boolean),
+    asks: /inspection/i,
     citations: list(i.citations), pinpoint: i.pinpoint, sources: florida ? [MILESTONE_LAW] : [],
   };
 }
 
-function perUnitEntry(report, pos, figures) {
-  const sig = report.risk_signals || {};
-  const each = (total) => (known(sig.unit_count) && sig.unit_count > 0 && total !== null ? usd(total / sig.unit_count) : '');
-  const poolRows = pos.pools.length > 1 ? pos.pools.filter((p) => p.balance !== null && p.fully !== null && p.fully > p.balance)
-    .map((p) => [`${p.name}: reserve shortfall`, each(p.fully - p.balance)]) : [];
-  const shown = rows([
-    ['Reserve shortfall', figures.reserve_shortfall_per_unit], ...poolRows,
-    ['Yearly contribution shortfall', figures.contribution_shortfall_per_unit],
-    ['Largest job ahead', figures.largest_job_per_unit],
-  ]);
-  const counted = known(sig.unit_count) && sig.unit_count > 0;
+function reservesEntry(report, pos, figures) {
+  const rh = report.reserve_health;
+  const units = known((report.risk_signals || {}).unit_count) ? report.risk_signals.unit_count : 0;
+  const each = (total) => (units > 0 && total > 0 ? usd(total / units) : '');
+  const perUnit = rows([
+    ['Reserve shortfall per unit', figures.reserve_shortfall_per_unit],
+    ...(pos.pools.length > 1 ? pos.pools.filter((p) => p.balance !== null && p.fully !== null)
+      .map((p) => [`${p.name} shortfall per unit`, each(p.fully - p.balance)]) : []),
+    ['Yearly contribution shortfall per unit', figures.contribution_shortfall_per_unit],
+    ['Largest job ahead, per unit', figures.largest_job_per_unit],
+  ].filter(([, v]) => v !== '$0'));
+  const missing = [!units && 'the number of units', pos.percent === null && 'a reserve balance and a fully funded balance'].filter(Boolean);
   return {
-    title: 'Cost per unit',
-    rows: rows([['Units', counted ? sig.unit_count.toLocaleString('en-US') : '']]).concat(shown,
-      shown.length ? [] : [['Not in your documents', counted ? 'reserve and project figures to divide' : 'the number of units'],
-        ['Ask for', counted ? 'The latest reserve study' : 'The number of units, and this unit\'s share of common expenses']]),
-    text: shown.length ? ['These divide the association\'s figures equally. Your share may differ: the declaration sets it. They show the size of the problem and are not a bill.'] : [],
-    citations: list((report.reserve_health || {}).citations).concat(list(sig.citations)).slice(0, 3), sources: [],
+    title: 'Reserves and cost per unit',
+    rows: rows([
+      ['Percent funded', rh.percent_funded], ['Reserve balance', rh.reserve_balance],
+      ['Fully funded balance', rh.fully_funded_balance], ...rh.pool_rows,
+      ['Contributed each year', rh.annual_contribution], ['Study recommends each year', rh.recommended_contribution],
+      ['Units', units ? units.toLocaleString('en-US') : ''], ...perUnit,
+      ['Not in your documents', missing.join(', or ')],
+      ['Ask for', [!units && 'The number of units, and this unit\'s share of common expenses', pos.percent === null && 'The latest reserve study'].filter(Boolean).join('. ')],
+    ]),
+    text: [rh.assessment, ...rh.notes,
+      perUnit.length ? 'Per-unit figures are an equal split, not a bill. The declaration sets your actual share.' : ''].filter(Boolean),
+    asks: units ? /reserve study/i : /number of units/i,
+    citations: list(rh.citations), sources: [],
   };
 }
 
@@ -374,17 +397,23 @@ function buildChecks(report, pos, figures, now) {
   if (florida || !['Not in the documents', undefined].includes((b.inspection || {}).status)) {
     entries.push(inspectionEntry(b, applies, now));
   }
-  entries.push(perUnitEntry(report, pos, figures));
+  entries.push(reservesEntry(report, pos, figures));
   if (florida && b.association_type === 'Condominium') {
     entries.push({
       title: 'What a Florida condo seller owes you',
       rows: [],
-      text: ['If you ask in writing, a resale seller must give you, at their expense, the declaration, bylaws and rules, the latest budget and financial statement, any milestone inspection summary, and the latest structural integrity reserve study or a statement that none has been completed.',
-        'You can generally cancel within 7 days of signing and receiving them, not counting Saturdays, Sundays and legal holidays. Your contract sets the exact terms, so check the date with your agent or attorney.'],
+      text: ['On your written request and at their expense: the association\'s governing and financial documents, any milestone inspection summary, and the latest structural reserve study or a statement that there is none.',
+        'You can generally cancel within 7 days of signing and receiving them, not counting weekends and legal holidays. Confirm the date with your agent or attorney.'],
       citations: [], sources: [RESALE_LAW],
     });
   }
-  return { title: florida ? 'Florida building checks' : 'Lender and building checks', entries };
+  // What a check needs and the model did not already list goes into the message
+  // the buyer sends.
+  const listed = JSON.stringify(list(report.documents_missing).map((d) => d.document || d));
+  const ask = entries.map((e) => [e.asks, (e.rows.find(([label]) => label === 'Ask for') || [])[1]])
+    .filter(([covers, text]) => text && !covers.test(listed)).map(([, text]) => text);
+  entries.forEach((e) => { delete e.asks; });
+  return { ask, title: florida ? 'Florida building checks' : 'Lender and building checks', entries };
 }
 
 // ---------------------------------------------------------------------------
@@ -392,20 +421,25 @@ function buildChecks(report, pos, figures, now) {
 // ---------------------------------------------------------------------------
 
 // Cost less money already set aside, over the units. Returns '' when there is
-// nothing to divide.
-function estimate(risk, units) {
+// nothing to divide. When the documents do not say what reserves can go to the
+// cost, the low end uses all of them and the high end none. An assessment
+// already announced is what owners owe, so nothing comes off it.
+function estimate(risk, units, reserves) {
   if (known(risk.stated_per_unit) && risk.stated_per_unit > 0) {
     return { low: usd(risk.stated_per_unit), high: usd(risk.stated_per_unit), how: 'The documents state this amount.' };
   }
   const costs = [risk.cost_low, risk.cost_high].filter((n) => known(n) && n > 0).sort((a, b) => a - b);
   if (!costs.length || !(units > 0)) return { low: '', high: '', how: '' };
   const funds = known(risk.funds_available) ? risk.funds_available : 0;
-  const [low, high] = [costs[0], costs[costs.length - 1]].map((c) => Math.max(0, c - funds));
+  const maybe = !known(risk.funds_available) && reserves > 0 && risk.likelihood !== 'Already announced' ? reserves : 0;
+  const low = Math.max(0, costs[0] - funds - maybe);
+  const high = Math.max(0, costs[costs.length - 1] - funds);
   if (high === 0) return { low: '', high: '', how: 'The documents show enough money set aside to cover this.' };
   const cost = costs[0] === costs[costs.length - 1] ? usd(costs[0]) : `${usd(costs[0])} to ${usd(costs[costs.length - 1])}`;
   return {
     low: usd(low / units), high: usd(high / units),
-    how: `${cost}${funds ? `, less ${usd(funds)} already available` : ', with nothing taken off for reserves'}, divided equally among ${units.toLocaleString('en-US')} units.`,
+    how: `${cost}${funds ? `, less ${usd(funds)} already available` : ''}, divided equally among ${units.toLocaleString('en-US')} units.`
+      + (maybe ? ` The low end assumes all ${usd(maybe)} in reserves goes to it and the high end assumes none does, because the documents do not say.` : funds ? '' : ' Nothing is taken off for reserves.'),
   };
 }
 
@@ -461,10 +495,17 @@ function applyHoaFigures(report, now = new Date()) {
   for (const [key, name] of [['short_term_risk', 'short_term_per_unit'], ['mid_term_risk', 'mid_term_per_unit']]) {
     const risk = report[key];
     if (!risk) continue;
-    const { low, high, how } = estimate(risk, units);
+    // One bill that could fall in either period is priced once.
+    if (risk.same_bill_as_short_term === true) {
+      figures[name] = figures.short_term_per_unit;
+      risk.estimated_per_unit_low = risk.estimated_per_unit_high = '';
+      risk.citations = [];
+      continue;
+    }
+    const { low, high, how } = estimate(risk, units, pos.balance);
     risk.estimated_per_unit_low = low;
     risk.estimated_per_unit_high = high;
-    risk.basis = [how, risk.basis].filter(Boolean).join(' ');
+    risk.estimate_basis = how;
     figures[name] = low && high && low !== high ? `${low} to ${high}` : low || high;
   }
 

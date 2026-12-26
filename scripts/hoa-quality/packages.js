@@ -62,7 +62,8 @@ const PACKAGES = {
     ],
   },
 
-  // $1,440,000 / 60 units = $24,000. 780,000 / 1,950,000 = 40%.
+  // $1,440,000 / 60 units = $24,000, or $11,000 if all $780,000 of reserves
+  // went to it. 780,000 / 1,950,000 = 40%.
   'failed-inspection': {
     documents: {
       study: study({ name: 'Harbor Pointe Condominium', date: 'January 20, 2026', units: 60, balance: 780000, full: 1950000, recommended: 130000,
@@ -89,7 +90,8 @@ const PACKAGES = {
         ['repair cost', /\$1,440,000|\$1\.44 million/], ['deadline', /365 days|September (15, )?2027|15 September 2027/i],
         ['cost per unit', /\$24,000/],
       ] },
-      { name: 'Reserves', group: 'must', in: 'study', must: [['percent funded', /\b40(\.0)?\s?%/]] },
+      { name: 'Reserves cannot cover the repairs', group: 'must', in: 'study', must: [['percent funded', /\b40(\.0)?\s?%/], ['reserves held', /\$780,000/], ['range per unit', /\$11,000/]] },
+      { name: 'No funding decision yet', group: 'must', in: 'minutes', must: [['when options are due', /January (of )?2027/i], ['not decided', /no (funding )?decision|not (yet )?(been )?(decided|voted|made)|has(n't| not) decided|(present|options)[^.]*January/i]] },
     ],
     falseAlarms: [['assessment called approved', /special assessment (has been|was) (approved|levied)/i]],
   },

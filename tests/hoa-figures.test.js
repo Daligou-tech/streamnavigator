@@ -114,11 +114,38 @@ test('estimates per unit are worked out here, with the sum shown', () => {
   applyHoaFigures(r, NOW);
   assert.equal(r.mid_term_risk.estimated_per_unit_low, '$5,000');
   assert.equal(r.mid_term_risk.estimated_per_unit_high, '$7,000');
-  assert.match(r.mid_term_risk.basis, /\$900,000 to \$1,100,000, less \$400,000 already available, divided equally among 100 units\. The roof\./);
+  assert.match(r.mid_term_risk.estimate_basis, /\$900,000 to \$1,100,000, less \$400,000 already available, divided equally among 100 units\./);
   assert.equal(r.short_term_risk.estimated_per_unit_low, '');
   const unknownUnits = report({ signals: { unit_count: -1 } });
   applyHoaFigures(unknownUnits, NOW);
   assert.equal(unknownUnits.mid_term_risk.estimated_per_unit_low, '');
+});
+
+test('a bill reserves might part-pay is a range, unless it is already announced', () => {
+  const repairs = (extra) => {
+    const r = report({ pools: [pool('Reserves', 780000, 1950000)], signals: { unit_count: 60 } });
+    Object.assign(r.short_term_risk, { likelihood: 'Likely', cost_low: 1440000, cost_high: 1440000, funds_available: -1 }, extra);
+    Object.assign(r.mid_term_risk, { same_bill_as_short_term: true });
+    applyHoaFigures(r, NOW);
+    return r;
+  };
+  const r = repairs();
+  assert.equal(r.short_term_risk.estimated_per_unit_low, '$11,000');
+  assert.equal(r.short_term_risk.estimated_per_unit_high, '$24,000');
+  assert.match(r.short_term_risk.estimate_basis, /low end assumes all \$780,000 in reserves/);
+  assert.match(view.answer(r).bill[1][1], /the same bill as above/);
+  assert.equal(repairs({ funds_available: 0 }).short_term_risk.estimated_per_unit_low, '$24,000');
+  assert.equal(repairs({ likelihood: 'Already announced' }).short_term_risk.estimated_per_unit_low, '$24,000');
+});
+
+test('a deadline given in days is shown as a date, only when the report date is exact', () => {
+  const deadline = (date) => {
+    const r = report({ building: { inspection: { status: 'Repairs required', date, detail: '', repair_deadline: 'within 365 days of the report', repair_within_days: 365 } } });
+    applyHoaFigures(r, NOW);
+    return entry(r, /inspection/).rows.find(([label]) => label === 'Repair deadline')[1];
+  };
+  assert.equal(deadline('September 15, 2026'), 'September 15, 2027 (within 365 days of the report)');
+  assert.equal(deadline('September 2026'), 'within 365 days of the report');
 });
 
 test('placeholders are filled, and never reach the customer unfilled', () => {
@@ -140,11 +167,11 @@ test('the Florida page comes first, with every check, its page and its rule', ()
   assert.equal(block.title, 'Florida building checks');
   assert.deepEqual(block.entries.map((e) => e.title), [
     'The 15% reserve test: Below 15%', 'Structural integrity reserve study: Completed',
-    'Milestone inspection: No further work required', 'Cost per unit', 'What a Florida condo seller owes you']);
+    'Milestone inspection: No further work required', 'Reserves and cost per unit', 'What a Florida condo seller owes you']);
   assert.equal(view.pageRef(block.entries[1].citations[0]), 'SIRS, p. 2');
   assert.ok(block.entries[1].sources[0].url.startsWith('https://www.flsenate.gov/'));
   assert.match(entry(r, /15%/).rows.join(' '), /12%/);
-  assert.match(entry(r, /Cost per unit/).rows.join('|'), /Reserve shortfall,\$123,900\|.*Largest job ahead,\$9,000/);
+  assert.match(entry(r, /cost per unit/).rows.join('|'), /Reserve shortfall per unit,\$123,900\|.*Largest job ahead, per unit,\$9,000/);
   assert.doesNotMatch(JSON.stringify(r.checks), /can't get a loan/);
 });
 
@@ -156,7 +183,7 @@ test('what the documents leave out is named, with what to ask for', () => {
     reserves: { annual_contributions: [], budget: { year: '', assessment_income: -1, excludable_income: [] } },
   });
   applyHoaFigures(r, NOW);
-  for (const re of [/15%/, /Structural integrity/, /Milestone/, /Cost per unit/]) {
+  for (const re of [/15%/, /Structural integrity/, /Milestone/, /cost per unit/]) {
     assert.ok(entry(r, re).rows.some(([label]) => label === 'Ask for'), `${re} says what to ask for`);
   }
   assert.match(entry(r, /15%/).title, /Can't tell/);
@@ -191,7 +218,7 @@ test('a failed or overdue inspection scores High, in any state for a failed one'
 test('outside Florida there is no Florida law on the page', () => {
   const r = report({ building: { in_florida: 'No', inspection: { status: 'Not in the documents' } } });
   applyHoaFigures(r, NOW);
-  assert.deepEqual(r.checks.entries.map((e) => e.title.split(':')[0]), ['The 15% reserve test', 'Cost per unit']);
+  assert.deepEqual(r.checks.entries.map((e) => e.title.split(':')[0]), ['The 15% reserve test', 'Reserves and cost per unit']);
   assert.doesNotMatch(JSON.stringify(r.checks), /Florida/);
 });
 
@@ -220,4 +247,29 @@ test('the free check gives the same figures under the names its page reads', () 
   const blank = scorecardFigures({ pools: [], annual_contributions: [], recommended_contributions: [], budget: {}, unit_count: -1 });
   assert.equal(blank.band, 'Cannot assess');
   assert.equal(blank.percent_funded, '');
+});
+
+test('a decision is set against the cancellation date', () => {
+  const when = (w, date) => view.answer({ upcoming_decisions: [{ decision: 'The treasurer presents options', when: w }] }, { cancellationDate: date }).decisions[0].join(' | ');
+  assert.equal(when('January 2027', '2026-12-30'), 'January 2027 | The treasurer presents options: after your cancellation date, December 30, 2026.');
+  assert.match(when('January 2027', '2027-01-08'), /may fall on or after your cancellation date/);
+  assert.match(when('January 14, 2027', '2027-01-08'), /: after your/);
+  assert.match(when('January 5, 2027', '2027-01-08'), /: before your/);
+  assert.match(when('', '2027-01-08'), /No date given \| .*may come after/);
+  assert.match(when('January 2027', ''), /check this against your cancellation date/);
+});
+
+test('the message asks for what is missing once, with pages, and gives no notice', () => {
+  const cite = [{ document_title: 'Minutes', page_start: 2, page_end: 2, cited_text: 'x' }];
+  const r = report({ building: { structural_reserve_study: { status: 'Not in the documents' }, inspection: { status: 'Not in the documents' } } });
+  r.documents_missing = [{ document: 'The latest inspection report', citations: cite }];
+  r.questions_for_hoa = [{ question: 'Has the board voted?', citations: cite }];
+  applyHoaFigures(r, NOW);
+  const { copy } = view.blocks(r, { cancellationDate: '2027-02-10' }).find((b) => b.id === 'message');
+  assert.match(copy, /before February 10\./);
+  assert.match(copy, /- The latest inspection report \(see Minutes, p\. 2\)/);
+  assert.match(copy, /- Has the board voted\? \(see Minutes, p\. 2\)/);
+  assert.match(copy, /structural integrity reserve study, or a written statement/);
+  assert.equal(copy.match(/inspection report/g).length, 1, 'our own ask is dropped when the report already lists it');
+  assert.doesNotMatch(copy, /cancel/i);
 });

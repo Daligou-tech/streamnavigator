@@ -291,6 +291,9 @@ Rules for this pass:
 - Every finding also needs a "pinpoint": the one line or phrase from its cited evidence that most directly supports it. An evidence item is often a whole page of a financial statement, and a customer cannot verify a claim against a wall of text — the pinpoint is what they actually read. Copy it exactly as it appears in the evidence text. It is checked character-for-character against the source and dropped if it does not match, so do not paraphrase, do not tidy the spacing, and do not stitch together text from two different places. If no single short excerpt captures the finding, use an empty string.
 - Order findings by how much they should matter to a buyer deciding whether to waive their contingency, most important first.
 - The customer is an ordinary homebuyer, not an accountant. Write plainly. Keep the specific numbers, drop the jargon.
+- Be brief. A buyer is comparing this with a free chat answer and has days. For a package of up to about 30 pages, write no more than 600 words in all; a longer one may need more, never padding. At most 35 words for a finding's detail, and 25 for any rationale, basis, assessment or other detail field.
+- Say each thing once. The page already shows the figures, the checks on the building and the score's reasons beside your text, so do not restate them in another field.
+- Never advise cancelling, and never draft a cancellation notice. That is for the buyer's attorney or agent.
 - Where a field does not apply, use an empty string or an empty array. Do not invent filler.
 
 Respond by calling the ${REPORT_TOOL_NAME} tool.`;
@@ -310,7 +313,7 @@ Respond by calling the ${REPORT_TOOL_NAME} tool.`;
 const ESTIMATE_FIELDS = {
   cost_low: { type: 'number', description: 'Total cost to the association this risk rests on, in dollars as printed, low end, or -1. Not per unit.' },
   cost_high: { type: 'number', description: 'High end as printed, the same figure if there is only one, or -1.' },
-  funds_available: { type: 'number', description: 'Money the documents show is already available for that cost, as printed, or -1.' },
+  funds_available: { type: 'number', description: 'Money the documents show is set aside for that cost, as printed; 0 if they show none can go to it; -1 if there are reserves and the documents do not say how much can.' },
   stated_per_unit: { type: 'number', description: 'The amount per unit, only if a document prints it, or -1.' },
   basis: { type: 'string', description: 'What those figures are and where they come from, or why no estimate is possible. Our code adds the sum.' },
 };
@@ -337,11 +340,6 @@ const REPORT_TOOL = {
           + 'computed from risk_signals below; this is used only when those signals are too sparse to '
           + 'compute one, so answer it honestly rather than working backwards from what you want the '
           + 'score to be.',
-      },
-      risk_rationale: {
-        type: 'string',
-        description: 'Two to four sentences on why this score and not the one above or below it. '
-          + 'Write about the association, not about the scoring method.',
       },
       // --- H-1: the inputs the score is actually computed from ---------------
       //
@@ -412,7 +410,7 @@ const REPORT_TOOL = {
       },
       summary: {
         type: 'string',
-        description: 'Two to four sentences: the bottom line and why.',
+        description: 'Two sentences the headline does not already say.',
       },
       short_term_risk: {
         type: 'object',
@@ -433,10 +431,11 @@ const REPORT_TOOL = {
         properties: {
           likelihood: { type: 'string', enum: LIKELIHOODS },
           rationale: { type: 'string' },
+          same_bill_as_short_term: { type: 'boolean', description: 'True when this is the same bill as in short_term_risk, delayed or paid over time, and not a second one. Then put -1 in the cost fields and leave rationale and basis empty.' },
           ...ESTIMATE_FIELDS,
           evidence_ids: { type: 'array', items: { type: 'integer' } },
         },
-        required: ['likelihood', 'rationale', ...Object.keys(ESTIMATE_FIELDS), 'evidence_ids'],
+        required: ['likelihood', 'rationale', 'same_bill_as_short_term', ...Object.keys(ESTIMATE_FIELDS), 'evidence_ids'],
       },
       reserve_health: object({
         ...reserveFields({ cited: true }),
@@ -554,32 +553,19 @@ const REPORT_TOOL = {
           required: ['concern', 'severity', 'detail', 'evidence_ids', 'pinpoint'],
         },
       },
-      key_numbers: {
+      looks_sound: {
         type: 'array',
-        description: 'Up to six headline numbers for the report header.',
-        items: {
-          type: 'object',
-          additionalProperties: false,
-          properties: {
-            label: { type: 'string' },
-            value: { type: 'string' },
-          },
-          required: ['label', 'value'],
-        },
+        items: { type: 'string' },
+        description: 'Up to three things the documents show are in good order, one line each. Not reserves or contributions, which the page lists already. Empty array if none.',
       },
-      sections: {
+      upcoming_decisions: {
         type: 'array',
-        description: 'Report body as labelled sections, rendered by the existing generic renderer.',
-        items: {
-          type: 'object',
-          additionalProperties: false,
-          properties: {
-            icon: { type: 'string', description: 'A single emoji, or empty string.' },
-            title: { type: 'string' },
-            items: { type: 'array', items: { type: 'string' } },
-          },
-          required: ['icon', 'title', 'items'],
-        },
+        description: 'Board or owner decisions, votes or presentations the documents say are still to come and that could change what this buyer pays. Empty array if none.',
+        items: object({
+          decision: { type: 'string', description: 'What will be decided or presented, in a few words, starting with who: "The board votes on roof funding".' },
+          when: { type: 'string', description: 'The date as "January 14, 2027" or "January 2027". Empty string if no date is printed.' },
+          evidence_ids: { type: 'array', items: { type: 'integer' } },
+        }),
       },
       documents_reviewed: {
         type: 'array',
@@ -588,13 +574,19 @@ const REPORT_TOOL = {
       },
       documents_missing: {
         type: 'array',
-        items: { type: 'string' },
-        description: 'Typically-useful HOA documents that were NOT provided and are worth requesting before the contingency expires.',
+        description: 'Up to six HOA documents that were NOT provided and are worth requesting, most important first. They go into a message the buyer sends.',
+        items: object({
+          document: { type: 'string', description: 'The exact document, with its date or period if known: "The minutes of the January 2027 board meeting".' },
+          evidence_ids: { type: 'array', items: { type: 'integer' }, description: 'Where the documents provided mention it. Empty array if they do not.' },
+        }),
       },
       questions_for_hoa: {
         type: 'array',
-        items: { type: 'string' },
-        description: 'Specific questions to send the HOA, seller, or agent — each one answerable and tied to something in this analysis.',
+        description: 'Up to six questions for the association or listing agent, most important first, each answerable in a line. They go into a message the buyer sends.',
+        items: object({
+          question: { type: 'string', description: 'The question, understood without having read this report. No page numbers.' },
+          evidence_ids: { type: 'array', items: { type: 'integer' }, description: 'The evidence that raises it.' },
+        }),
       },
       missing_or_uncertain: {
         type: 'array',
@@ -602,12 +594,12 @@ const REPORT_TOOL = {
         description: 'Anything that could not be verified, or where the report is inferring rather than reading. Empty array only if there is genuinely nothing to flag.',
       },
       closing_title: { type: 'string', description: 'Title for the closing block, normally the pre-contingency checklist.' },
-      closing_body: { type: 'string', description: 'The pre-contingency-expiration checklist as plain text with line breaks.' },
+      closing_body: { type: 'string', description: 'The pre-contingency-expiration checklist: at most four short lines, separated by line breaks. Only actions, and none that repeats a question or a missing document.' },
     },
     required: [
-      'risk_score', 'risk_rationale', 'risk_signals', 'headline', 'headline_tag', 'summary',
+      'risk_score', 'risk_signals', 'headline', 'headline_tag', 'summary',
       'short_term_risk', 'mid_term_risk', 'reserve_health', 'restrictions', 'findings',
-      'key_numbers', 'sections', 'documents_reviewed', 'documents_missing',
+      'looks_sound', 'upcoming_decisions', 'documents_reviewed', 'documents_missing',
       'questions_for_hoa', 'missing_or_uncertain', 'closing_title', 'closing_body',
     ],
   },
@@ -645,11 +637,8 @@ function hoaCaveats(report, now = new Date()) {
     const age = now.getUTCFullYear() - year;
     if (age > STALE_STUDY_YEARS) {
       out.push(
-        `The reserve study is from ${year}, which makes it about ${age} years old. Every reserve `
-        + 'figure in this report is drawn from it — percent funded, the funding gap, the per-unit '
-        + 'exposure — so all of them describe the association as it was then. Replacement costs in '
-        + 'particular move quickly. Ask whether a more recent study exists before relying on these '
-        + 'numbers.'
+        `The reserve study is from ${year}, about ${age} years old, and every reserve figure here rests `
+        + 'on it. Replacement costs move quickly, so ask for a more recent one.'
       );
     }
   }
@@ -659,27 +648,18 @@ function hoaCaveats(report, now = new Date()) {
   // and it is precisely the gap an investor cannot afford to discover later.
   const leasing = rx.leasing || {};
   if (String(leasing.restricted || '').startsWith('Not addressed')) {
-    out.push(
-      'No document covering the rules was provided, so leasing restrictions could not be checked. '
-      + 'A cap on how many units may be rented, a waitlist, or a requirement to live in the unit '
-      + 'first would all appear in the declaration, the bylaws or the resale certificate. If you '
-      + 'may ever want to rent this unit out, request them before your contingency expires.'
-    );
+    out.push('No document covering the rules was provided, so leasing restrictions could not be checked. '
+      + 'A rental cap or waitlist would be in the declaration, the bylaws or the resale certificate.');
   }
 
   if (!(rx.fees_at_closing || []).length) {
-    out.push(
-      'No capital contribution, transfer fee or move-in fee was found in the documents provided. '
-      + 'These are frequently set out in the bylaws rather than the budget, and they are due on the '
-      + 'day you close, so an absence here is not the same as an assurance there are none.'
-    );
+    out.push('No capital contribution, transfer fee or move-in fee was found. That is not the same as '
+      + 'an assurance there are none: they are often only in the bylaws.');
   }
 
   if (typeof sig.unit_count !== 'number' || sig.unit_count <= 0) {
-    out.push(
-      'The unit count could not be established from these documents, so any per-unit figure in '
-      + 'this report rests on a count we could not confirm.'
-    );
+    out.push('The unit count could not be established from these documents, so cost per unit is limited '
+      + 'to what they print.');
   }
 
   return out;
@@ -853,7 +833,8 @@ function scoreRisk(report, now = new Date()) {
   if (sig.insurance_red_flag === true) {
     raise('Moderate', 'there is an insurance concern an uninsured loss would pass to owners');
   }
-  if (String((report.mid_term_risk || {}).likelihood) === 'Likely') {
+  if (String((report.mid_term_risk || {}).likelihood) === 'Likely'
+      && report.mid_term_risk.same_bill_as_short_term !== true) {
     raise('Moderate', 'an assessment is assessed as likely within one to five years');
   }
 
