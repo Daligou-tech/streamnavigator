@@ -158,10 +158,12 @@ function buildReportPdfBuffer(report, meta) {
       }
       doc.moveDown(0.6);
 
-      const isHoa = Boolean(report.risk_score && report.short_term_risk);
-      if (isHoa) writeHoaReport(doc, report, meta && meta.cancellationDate);
+      if (report.risk_score && report.short_term_risk) {
+        writeHoaReport(doc, report, meta && meta.cancellationDate);
+        report = {}; // all of it is written; the generic blocks below have nothing to add
+      }
 
-      if (report.summary && !isHoa) {
+      if (report.summary) {
         addWrappedText(doc, report.summary, { width: 500 });
         doc.moveDown(1);
       }
@@ -193,7 +195,7 @@ function buildReportPdfBuffer(report, meta) {
       // Key numbers, as a simple two-column list rather than trying to
       // replicate the card-grid layout from the web page — a PDF is read
       // linearly, not scanned the way a webpage grid is.
-      if (!isHoa && Array.isArray(report.key_numbers) && report.key_numbers.length) {
+      if (Array.isArray(report.key_numbers) && report.key_numbers.length) {
         doc.fillColor(COLORS.heading).fontSize(13).font('Helvetica-Bold').text('Key numbers');
         doc.moveDown(0.3);
         report.key_numbers.forEach((n) => {
@@ -205,7 +207,7 @@ function buildReportPdfBuffer(report, meta) {
       }
 
       // Sections
-      (isHoa ? [] : report.sections || []).forEach((section) => {
+      (report.sections || []).forEach((section) => {
         if (doc.y > 680) doc.addPage();
         // pdfkit's built-in Helvetica font has no emoji glyphs — the
         // section icons (💰, 🏦, etc.) rendered as garbage characters when
@@ -222,7 +224,7 @@ function buildReportPdfBuffer(report, meta) {
         doc.moveDown(0.4);
       });
 
-      if (!isHoa && Array.isArray(report.missing_or_uncertain) && report.missing_or_uncertain.length) {
+      if (Array.isArray(report.missing_or_uncertain) && report.missing_or_uncertain.length) {
         if (doc.y > 650) doc.addPage();
         doc.fillColor(COLORS.heading).fontSize(13).font('Helvetica-Bold').text('What we couldn\'t verify');
         doc.moveDown(0.25);
@@ -257,7 +259,7 @@ function buildReportPdfBuffer(report, meta) {
       // letters last, which is where the letters' own comment says they belong.
       const closingBody = typeof report.closing_body === 'string' ? report.closing_body.trim() : '';
       const lettersCarryIt = letters.length > 0;
-      if (closingBody && !lettersCarryIt && !isHoa) {
+      if (closingBody && !lettersCarryIt) {
         doc.addPage();
         doc.fillColor(COLORS.accent).fontSize(10).font('Helvetica-Bold').text(
           String(report.closing_title || 'Next steps').toUpperCase(),
