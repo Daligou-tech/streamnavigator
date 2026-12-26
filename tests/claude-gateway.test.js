@@ -51,14 +51,15 @@ test('through the gateway: identity token, no key, Anthropic only, nothing retai
 test('the token comes from the running function, and is read again for every request', async () => {
   claude._setGetToken(() => require('@vercel/oidc').getVercelOidcToken());
   const jwt = (n) => `h.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600, n })).toString('base64url')}.s`;
+  const tokens = [jwt(1), jwt(2)]; // built once: the expiry inside changes every second
   const seen = [];
   try {
-    for (const token of [jwt(1), jwt(2)]) {
+    for (const token of tokens) {
       globalThis[CONTEXT] = { get: () => ({ headers: { 'x-vercel-oidc-token': token } }) };
       await claude.claudeFetch(DIRECT, init(), async (_, i) => { seen.push(i.headers.get('authorization')); });
     }
   } finally { delete globalThis[CONTEXT]; }
-  assert.deepEqual(seen, [`Bearer ${jwt(1)}`, `Bearer ${jwt(2)}`]);
+  assert.deepEqual(seen, tokens.map((t) => `Bearer ${t}`));
 });
 
 test('the SDK the HOA engine uses streams through the gateway', async () => {
@@ -81,6 +82,33 @@ test('the SDK the HOA engine uses streams through the gateway', async () => {
   assert.equal(got[0], GATEWAY);
   assert.equal(got[1].headers.get('x-api-key'), null);
   assert.equal(JSON.parse(got[1].body).model, 'anthropic/claude-opus-5');
+});
+
+test('a request with citations waits for the whole answer, because a streamed one loses them', async () => {
+  const cited = [{ type: 'text', text: 'x', citations: [{ type: 'page_location', cited_text: 'y', start_page_number: 1 }] }];
+  const realFetch = global.fetch;
+  let sent;
+  global.fetch = async (_, i) => {
+    sent = i;
+    return new Response(JSON.stringify({ type: 'message', role: 'assistant', content: cited, stop_reason: 'end_turn', usage: {} }), { headers: { 'content-type': 'application/json' } });
+  };
+  try {
+    const client = new Anthropic({ apiKey: 'old-key', fetch: claude.claudeFetch });
+    // Above the size the SDK refuses to send without streaming unless told how long to wait.
+    const message = await claude.finalMessage(client, { model: 'claude-opus-5', max_tokens: 32000, messages: [{ role: 'user', content: [
+      { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'JVBERg==' }, citations: { enabled: true } }] }] });
+    assert.deepEqual(message.content, cited);
+  } finally { global.fetch = realFetch; }
+  assert.ok(!JSON.parse(sent.body).stream);
+  assert.ok(sent.dispatcher, 'the five-minute limit is still on');
+});
+
+test('without citations, or straight to Anthropic, it streams as before', async () => {
+  const client = { messages: { stream: () => ({ finalMessage: async () => 'streamed' }) } };
+  const ask = (content) => claude.finalMessage(client, { messages: [{ role: 'user', content }] });
+  assert.equal(await ask('no documents'), 'streamed');
+  delete process.env.CLAUDE_VIA;
+  assert.equal(await ask([{ type: 'document', citations: { enabled: true } }]), 'streamed');
 });
 
 test('documents go inside the request, because the gateway has no file store', async () => {
