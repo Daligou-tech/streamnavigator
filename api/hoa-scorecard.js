@@ -35,6 +35,7 @@
 const { getSupabaseAdmin } = require('./_lib/supabaseAdmin');
 const { checkScorecardRateLimit, hashIp, clientIp, LIMITS } = require('./_lib/rate-limit');
 const { canTakePaidWork } = require('./_lib/provider-health');
+const { claudeFetch, documentSource } = require('./_lib/claude');
 const { isStagingPath, MAX_DIRECT_FILE_BYTES } = require('./_lib/upload-limits');
 const {
   runToCompletion,
@@ -313,7 +314,7 @@ module.exports = async function handler(req, res) {
     return;
   }
 
-  const client = new Anthropic({ apiKey: ANTHROPIC_API_KEY });
+  const client = new Anthropic({ apiKey: ANTHROPIC_API_KEY, fetch: claudeFetch });
   const uploadedFileIds = [];
   const filePaths = [];
 
@@ -355,15 +356,15 @@ module.exports = async function handler(req, res) {
 
       const mediaType = guessMediaType(destination);
       const title = displayName(destination);
-      const uploaded = await client.files.upload({
-        file: await toFile(buffer, originalName, { type: mediaType }),
+      const { source, fileId } = await documentSource(client, {
+        buffer, mediaType, toUpload: () => toFile(buffer, originalName, { type: mediaType }),
       });
-      uploadedFileIds.push(uploaded.id);
+      if (fileId) uploadedFileIds.push(fileId);
 
       documentBlocks.push(
         mediaType === 'application/pdf'
-          ? { type: 'document', source: { type: 'file', file_id: uploaded.id }, title, citations: { enabled: true } }
-          : { type: 'image', source: { type: 'file', file_id: uploaded.id } },
+          ? { type: 'document', source, title, citations: { enabled: true } }
+          : { type: 'image', source },
       );
     }
 

@@ -1,5 +1,7 @@
 'use strict';
 
+const { claudeFetch } = require('./claude');
+
 // Reads an insurance renewal notice — and, when the customer sent one, their
 // prior policy or declarations page — into structured numbers. It does not
 // judge them.
@@ -210,7 +212,7 @@ function normalizeExtraction(raw) {
 // before a paying customer's report falls back to a thinner analysis.
 async function extractInsuranceDocuments(apiKey, contentBlocks, options) {
   const opts = options || {};
-  const fetchImpl = opts.fetch || fetch;
+  const fetchImpl = opts.fetch || claudeFetch;
   let lastError = null;
 
   for (let attempt = 1; attempt <= 2; attempt += 1) {

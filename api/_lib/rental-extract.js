@@ -1,5 +1,7 @@
 'use strict';
 
+const { claudeFetch } = require('./claude');
+
 // Reads a landlord's documents into structured numbers. It does not judge them.
 //
 // This is the first half of the arrangement api/_lib/rental-audit.js describes:
@@ -341,7 +343,7 @@ function normalizeExtraction(raw) {
 // before a paying customer's report falls back to a thinner analysis.
 async function extractRentalDocuments(apiKey, contentBlocks, options) {
   const opts = options || {};
-  const fetchImpl = opts.fetch || fetch;
+  const fetchImpl = opts.fetch || claudeFetch;
   let lastError = null;
 
   for (let attempt = 1; attempt <= 2; attempt += 1) {

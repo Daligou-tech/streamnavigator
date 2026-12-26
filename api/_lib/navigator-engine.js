@@ -23,6 +23,7 @@
 // browser.
 
 const { getSupabaseAdmin } = require('./supabaseAdmin');
+const { claudeFetch } = require('./claude');
 const {
   extractLoanEstimate, toLoanEstimateRecord,
   extractEscrowStatement, mergeEscrowStatement,
@@ -2068,7 +2069,7 @@ Then do what you can. Work only from what is legibly present, flag anything that
     // landlord portfolio because all three arrive as the same auditBlock.
     let maxTokens = maxTokensForWork(auditBlock);
     for (let attempt = 1; attempt <= MAX_ATTEMPTS && !report; attempt++) {
-      const response = await fetch('https://api.anthropic.com/v1/messages', {
+      const response = await claudeFetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: {
           'content-type': 'application/json',

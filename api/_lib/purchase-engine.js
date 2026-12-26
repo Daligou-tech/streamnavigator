@@ -34,6 +34,7 @@
 // other.
 
 const { getSupabaseAdmin } = require('./supabaseAdmin');
+const { claudeFetch } = require('./claude');
 const { sendFailureAlert } = require('./alerts');
 const { failurePatch, isProviderOutage } = require('./provider-outage');
 const { fieldsForCategory, CATEGORIES } = require('../../navigator-buying-rules');
@@ -2707,7 +2708,7 @@ async function callAnthropic({ apiKey, system, tools, toolChoice, messages, maxT
    if (thinkingBudget) 
    { body.thinking = { type: 'adaptive' }; body.output_config = { effort: 'high' }; 
    }
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
+  const response = await claudeFetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
