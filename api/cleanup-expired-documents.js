@@ -20,6 +20,8 @@
 // What is deleted and what is kept:
 //
 //   deleted  the uploaded documents themselves, from Storage
+//            and an HOA buyer's contract cancellation date, which hoa.html says
+//            goes with them
 //   kept     the submission row, the generated report, and the payment record
 //
 // That split is deliberate. The report is derived text the customer paid for
@@ -84,7 +86,7 @@ module.exports = async function handler(req, res) {
   try {
     const { data: rows, error: selectError } = await admin
       .from('navigator_submissions')
-      .select('id, product, file_paths, created_at')
+      .select('id, product, file_paths, form_data, created_at')
       .lt('created_at', cutoff)
       .is('files_deleted_at', null)
       .limit(BATCH);
@@ -109,9 +111,14 @@ module.exports = async function handler(req, res) {
         filesDeleted += paths.length;
       }
 
+      const update = { file_paths: [], files_deleted_at: new Date().toISOString() };
+      if (row.form_data && row.form_data.cancellation_date) {
+        const { cancellation_date: _removed, ...rest } = row.form_data;
+        update.form_data = rest;
+      }
       const { error: updateError } = await admin
         .from('navigator_submissions')
-        .update({ file_paths: [], files_deleted_at: new Date().toISOString() })
+        .update(update)
         .eq('id', row.id);
 
       if (updateError) { problems.push(`${row.id}: ${updateError.message}`); continue; }
