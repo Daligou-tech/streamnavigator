@@ -1594,6 +1594,11 @@ module.exports = {
   HOA_RUBRIC,
   HONESTY_RULES,
   EFFORT,
+  // For scripts/hoa-dry-run.js, which runs the stages without a database.
+  anthropicClient,
+  analyseOneDocument,
+  runSynthesis,
+  buildContextLines,
   // Exported for tests.
   scoreRisk,
   applyComputedRiskScore,

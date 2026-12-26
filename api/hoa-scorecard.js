@@ -202,6 +202,20 @@ Then fill open_questions. Two documents cannot settle everything, and saying so 
 
 BEFORE calling the tool, write two or three sentences quoting the exact lines you used for the reserve figures. Citations are enabled on the documents, so quoting attaches a verifiable source to this check — without it the customer has no way to confirm the numbers are real. Then call ${SCORECARD_TOOL_NAME}.`;
 
+function checkRequest(documentBlocks, names) {
+  return {
+    system: SYSTEM,
+    maxTokens: MAX_TOKENS,
+    effort: SCORECARD_EFFORT,
+    tools: [SCORECARD_TOOL],
+    expectToolName: SCORECARD_TOOL_NAME,
+    messages: [{
+      role: 'user',
+      content: [...documentBlocks, { type: 'text', text: `Documents provided for this free check: ${names.join(', ')}.` }],
+    }],
+  };
+}
+
 // Adds the worked-out figures under the names the page reads, which are the
 // names results saved before this carried.
 function scorecardFigures(sc) {
@@ -391,23 +405,7 @@ module.exports = async function handler(req, res) {
       return;
     }
 
-    const { toolInput, response, usage } = await runToCompletion(client, {
-      system: SYSTEM,
-      maxTokens: MAX_TOKENS,
-      effort: SCORECARD_EFFORT,
-      tools: [SCORECARD_TOOL],
-      expectToolName: SCORECARD_TOOL_NAME,
-      messages: [{
-        role: 'user',
-        content: [
-          ...documentBlocks,
-          {
-            type: 'text',
-            text: `Documents provided for this free check: ${filePaths.map(displayName).join(', ')}.`,
-          },
-        ],
-      }],
-    });
+    const { toolInput, response, usage } = await runToCompletion(client, checkRequest(documentBlocks, filePaths.map(displayName)));
 
     const evidence = harvestCitations(response.content);
 
@@ -464,4 +462,4 @@ module.exports = async function handler(req, res) {
   }
 };
 
-module.exports.__internal = { scorecardFigures, SCORECARD_TOOL };
+module.exports.__internal = { checkRequest, scorecardFigures, SCORECARD_TOOL };
