@@ -9,4 +9,5 @@ node_modules/
 .claude/settings.local.json
 tmp-test-docs/
 tmp-home-savings-docs/
+tmp-hoa-quality/
 brag-output*/
