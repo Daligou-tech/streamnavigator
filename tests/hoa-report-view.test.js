@@ -245,6 +245,8 @@ test('every field the engine must return reaches both the page and the PDF', asy
   // each pool by name when there is more than one.
   const { building } = report.risk_signals;
   building.in_florida = 'Yes';
+  report.risk_signals.insurance.deductible_percent = 5;
+  report.risk_signals.insurance.citations = cite;
   for (const part of [building.inspection, building.structural_reserve_study, report.reserve_health.budget]) part.citations = cite;
   report.reserve_health.pools.push({ name: 'Second pool' });
   applyHoaFigures(report);

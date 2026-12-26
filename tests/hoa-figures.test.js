@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const {
   pct, reservePosition, reserveTest, applyHoaFigures, untracedFigures,
 } = require('../api/_lib/hoa-figures');
-const { scoreRisk } = require('../api/_lib/hoa-engine');
+const { scoreRisk, applyComputedRiskScore } = require('../api/_lib/hoa-engine');
 const view = require('../hoa-report-view');
 
 const pool = (name, balance, fully, extra) => ({
@@ -22,7 +22,7 @@ function report({ pools, building, signals, reserves } = {}) {
     headline: 'Reserves are {{percent_funded}} funded',
     summary: 'Short by {{reserve_shortfall_per_unit}} a unit.',
     risk_signals: {
-      unit_count: 100, delinquency_rate_pct: -1, annual_dues_per_unit: -1, special_assessment_announced: false,
+      unit_count: 100, delinquency_rate_pct: -1, monthly_dues_per_unit: -1, special_assessment_announced: false,
       association_borrowing: false, material_litigation: false, insurance_red_flag: false,
       largest_component_due_months: -1, largest_component_cost: 900000, reserve_study_year: 2026,
       building: {
@@ -272,4 +272,38 @@ test('the message asks for what is missing once, with pages, and gives no notice
   assert.match(copy, /structural integrity reserve study, or a written statement/);
   assert.equal(copy.match(/inspection report/g).length, 1, 'our own ask is dropped when the report already lists it');
   assert.doesNotMatch(copy, /cancel/i);
+});
+
+test('a percentage deductible is worked out, in total and per unit, as a cost after a loss', () => {
+  const insurance = { peril: 'Named storm', deductible_percent: 5, insured_value: 78000000, deductible_amount: -1, previous_deductible: 50000 };
+  const r = report({ signals: { unit_count: 300, insurance } });
+  r.summary = 'Up to {{deductible_per_unit}} a unit after a storm.';
+  applyHoaFigures(r, NOW);
+  const e = entry(r, /Insurance deductible: Named storm/);
+  assert.deepEqual(e.rows, [['Deductible', '5% of $78,000,000'], ['In dollars', '$3,900,000'], ['Per unit', '$13,000'], ['Deductible before', '$50,000']]);
+  assert.match(e.text[0], /only after a loss/);
+  assert.equal(r.summary, 'Up to $13,000 a unit after a storm.');
+  const unknown = report({ signals: { insurance: { ...insurance, insured_value: -1 } } });
+  applyHoaFigures(unknown, NOW);
+  assert.ok(entry(unknown, /Insurance/).rows.some(([label]) => label === 'Ask for'));
+});
+
+test('a closing fee set in months of dues is shown in dollars', () => {
+  const r = report({ signals: { monthly_dues_per_unit: 410 } });
+  r.restrictions = { fees_at_closing: [{ label: 'Contribution', amount: 'two months of the regular assessment', months_of_dues: 2, payer: 'Buyer' }] };
+  applyHoaFigures(r, NOW);
+  assert.equal(r.restrictions.fees_at_closing[0].amount, '$820 (two months of the regular assessment, at $410 a month)');
+  assert.deepEqual(untracedFigures(r, 'Monthly assessment per unit: $410'), []);
+});
+
+test('our own sum in the score is not reported as untraced', () => {
+  const r = report({
+    pools: [pool('Reserves', 640000, 800000)],
+    signals: { largest_component_due_months: 18, largest_component_cost: 1500000 },
+    reserves: { annual_contributions: [120000], recommended_contributions: [120000] },
+  });
+  applyHoaFigures(r, NOW);
+  applyComputedRiskScore(r);
+  assert.match(r.risk_score_basis, /\$820,000/);
+  assert.deepEqual(untracedFigures(r, 'Roof $1,500,000'), []);
 });
