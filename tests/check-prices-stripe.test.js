@@ -70,6 +70,17 @@ test('a DEACTIVATED link fails, and says the customer cannot buy', async () => {
   });
 });
 
+test('a product that is not for sale needs its link off, and fails while it is on', async () => {
+  const [file, spec] = ENTRY('rental.html', 'Rental', 2900, 'CLOSED');
+  const closed = [[file, { ...spec, sold: false }]];
+  await withStripe([link('CLOSED', { active: false })], async () => {
+    assert.deepEqual(problemsFor(await checkStripeLinks(closed), file), []);
+  });
+  await withStripe([link('CLOSED')], async () => {
+    assert.match(problemsFor(await checkStripeLinks(closed), file).join(' '), /ACTIVE, but this product is not for sale/);
+  });
+});
+
 test('a link that does not exist in the account fails', async () => {
   // What you get after creating a replacement link and forgetting the page.
   await withStripe([link('SOMETHINGELSE')], async () => {
