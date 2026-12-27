@@ -134,7 +134,7 @@ test('two quotes are compared on scope as well as on price', () => {
   // which dimensions differ rather than leaving the customer to conclude that
   // the cheaper contractor is the better deal.
   assert.match(apples.basis, /tear-off or overlay/);
-  assert.match(apples.basis, /warranty on labour/);
+  assert.match(apples.basis, /warranty on labor/);
 });
 
 test('the cheaper quote is never told to match a dearer one it already beats', () => {
@@ -318,8 +318,8 @@ test('of three quotes, the cheapest is not told to match dearer ones that beat i
   const quote = (label, total_price, warranty_labor_years, tear_off) => ({ label, contractor_name: label, total_price, warranty_labor_years, roofing: { tear_off } });
   const ask = (...quotes) => one(runContractorAudit({ category: 'Roofing', quotes }, { state: 'CA' }), 'QUOTES_ARE_APPLES_TO_APPLES').recommendedAction;
   const [a, b] = [quote('A', 17677, 10, 'full_tear_off'), quote('B', 18750, 2, 'overlay')];
-  assert.match(ask(a, b, quote('C', 17628, 10, 'full_tear_off')), /^C.* is the cheapest quote and none of the others beats it on warranty on labour/);
-  assert.match(ask(a, b, quote('C', 17628, 1, 'full_tear_off')), /^Take the differences to the cheaper contractor/);
+  assert.match(ask(a, b, quote('C', 17628, 10, 'full_tear_off')), /^C.* is the cheapest quote and none of the others beats it on warranty on labor/);
+  assert.match(ask(a, b, quote('C', 17628, 1, 'full_tear_off')), /^Write down the one scope you want/);
 });
 
 test('a deposit printed only in the payment schedule is still held to the legal limit', () => {
@@ -331,4 +331,55 @@ test('a deposit printed only in the payment schedule is still held to the legal 
     ],
   }, 0);
   assert.equal(q.deposit_amount, 5303.1);
+});
+
+// The Summit Ridge proposal that Quality Control failed the report on.
+const summit = () => ({
+  label: 'Summit', contractor_name: 'Summit Ridge', total_price: 17677, deposit_amount: 5303.1, right_to_cancel_notice: true,
+  license_number: '1071188', insurance_evidence_mentioned: true,
+  change_order_clause: 'verbal_approval_allowed',
+  change_order_text: 'Additional work may be authorized verbally on site and will be billed at time and materials plus 25 percent.',
+  payment_schedule: [
+    { trigger: 'Due at signing', amount: 5303.1, is_before_work_starts: true },
+    { trigger: 'Due when materials are delivered', amount: 8838.5, is_before_work_starts: true },
+    { trigger: 'Due on completion', amount: 3535.4, is_before_work_starts: false },
+  ],
+});
+const auditSummit = (state) => runContractorAudit({ category: 'Roofing', quotes: [summit()] }, { state, signedAtHome: true });
+
+test('verbal change orders are named, with the markup the contract states', () => {
+  const { buildContractorEmails } = require('../api/_lib/contractor-emails');
+  const audited = auditSummit('CA');
+  const f = one(audited, 'CHANGE_ORDERS_REQUIRE_WRITING');
+  assert.match(f.title, /approved verbally/);
+  assert.match(f.basis, /plus 25 percent/);
+  assert.match(buildContractorEmails(audited.findings, { quotes: [summit()] })[0].body, /strike the clause[\s\S]*plus 25 percent/);
+});
+
+test('money due before work is shown in full and held to the California progress payment rule', () => {
+  const f = one(auditSummit('CA'), 'PAYMENT_NOT_FRONT_LOADED');
+  assert.equal(f.dollarImpact, 14141.6);
+  assert.match(f.citation, /7159\.5\(a\)\(5\)/);
+  assert.match(f.letterAsk, /\$14,141\.60/);
+  assert.doesNotMatch(f.recommendedAction, /you can see: [^.]*(delivered|equipment set)/);
+  assert.equal(one(auditSummit('FL'), 'PAYMENT_NOT_FRONT_LOADED').citation, null);
+});
+
+test('California buyers of 65 or older are told they have five days to cancel', () => {
+  const senior = (state) => auditSummit(state).findings.filter((f) => /65 or older/.test(f.title));
+  assert.equal(senior('CA').length, 1);
+  assert.equal(senior('FL').length, 0);
+});
+
+test('a check that says the same of every quote is printed once', () => {
+  const { combineRepeats } = require('../api/_lib/contractor-audit');
+  const quotes = [summit(), { ...summit(), label: 'B', contractor_name: 'Bayline', license_number: '988412' }];
+  const { findings } = runContractorAudit({ category: 'Roofing', quotes }, { state: 'CA', signedAtHome: true });
+  const combined = combineRepeats(findings, quotes);
+  const license = combined.filter((f) => f.checkId === 'LICENCE_NUMBER_PRESENT');
+  assert.equal(license.length, 1);
+  assert.match(license[0].basis, /^Summit Ridge: .*1071188\. Bayline: .*988412\. We do not look this up/);
+  // A problem is never combined: each is one contractor's to answer.
+  const problems = (list) => list.filter((f) => f.severity === Severity.MISSING_PROTECTION).length;
+  assert.equal(problems(combined), problems(findings));
 });

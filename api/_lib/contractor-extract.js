@@ -95,11 +95,12 @@ const QUOTE_SCHEMA = {
     exclusions: { type: 'array', items: { type: 'string' }, description: 'Copied from any exclusions or "not included" section.' },
     change_order_clause: {
       type: 'string',
-      enum: ['written_approval_required', 'mentioned_without_terms', 'absent'],
+      enum: ['written_approval_required', 'verbal_approval_allowed', 'mentioned_without_terms', 'absent'],
     },
+    change_order_text: { type: 'string', description: 'The sentence about extra work or changes, copied in full with any markup it states. Leave out if absent.' },
     lien_waiver_mentioned: { type: 'boolean' },
     insurance_evidence_mentioned: { type: 'boolean', description: 'Does the document state liability insurance or workers compensation coverage?' },
-    right_to_cancel_notice: { type: 'boolean', description: 'Does the document carry a three-day right-to-cancel notice?' },
+    right_to_cancel_notice: { type: 'boolean', description: 'Does the document carry a three-day or five-day right-to-cancel notice?' },
 
     financing_offered: { type: 'boolean' },
     financing_apr_stated: { type: 'number' },
@@ -236,7 +237,7 @@ not included. These are different findings and must not be blurred.
 one quote. If one page carries two priced options, record the option the homeowner would be signing for and put \
 the other in exclusions or line_items marked is_optional.
 
-7. Copy contractor names and licence numbers exactly, including prefix letters and punctuation. A licence number \
+7. Copy contractor names and license numbers exactly, including prefix letters and punctuation. A license number \
 retyped wrong is worse than none, because it sends the homeowner to an empty search result.
 
 Respond only by calling record_contractor_estimates.`;

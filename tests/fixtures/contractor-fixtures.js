@@ -34,7 +34,7 @@ function pressuredHvac() {
         line_items_complete: true,
         line_items: [
           { description: '3-ton condenser, R-410A', quantity: 1, unit: 'each', unit_price: 6400, amount: 6400 },
-          { description: 'Installation labour', quantity: 16, unit: 'hour', unit_price: 145, amount: 2520 },
+          { description: 'Installation labor', quantity: 16, unit: 'hour', unit_price: 145, amount: 2520 },
           { description: 'Thermostat and electrical', quantity: 1, unit: 'each', unit_price: 850, amount: 850 },
           { description: 'Duct sealing allowance', quantity: 1, unit: 'each', unit_price: 1500, amount: 1500, is_allowance: true },
           { description: 'Miscellaneous materials', quantity: 1, unit: 'each', unit_price: 2480, amount: 2480 },
