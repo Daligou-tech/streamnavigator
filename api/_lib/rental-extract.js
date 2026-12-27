@@ -336,6 +336,34 @@ function normalizeExtraction(raw) {
     x.prior_period.expenses = Array.isArray(expenses) ? expenses : [];
     x.prior_period.income = parseMaybeJson(x.prior_period.income) || undefined;
   }
+  return fillFromOtherDocuments(x);
+}
+
+// The page asks for a mortgage statement, a declarations page and an operating
+// statement. The figures two checks need are spread across all three, so a
+// customer who sent everything was told the checks "could not run".
+function fillFromOtherDocuments(x) {
+  const n = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const loan = x.loan;
+  if (!loan) return x;
+
+  const line = (category) => x.expenses
+    .filter((e) => e && e.category === category && n(e.annual_amount) !== null)
+    .reduce((total, e) => (total || 0) + e.annual_amount, null);
+  const taxes = n((x.taxes || {}).annual_amount) ?? line('taxes');
+  const insurance = n((x.insurance || {}).annual_premium) ?? line('insurance');
+  loan.escrow_taxes_annual ??= taxes ?? undefined;
+  loan.escrow_insurance_annual ??= insurance ?? undefined;
+
+  const principalInterest = n(loan.principal_and_interest_monthly);
+  if (n((x.debt_service || {}).total_annual) === null && principalInterest !== null) {
+    // Escrow pays taxes and insurance. Where the statement already lists those
+    // as expenses, adding escrow would count them twice.
+    const escrowIsExtra = line('taxes') === null && line('insurance') === null;
+    const monthly = principalInterest + (n(loan.mortgage_insurance_monthly) || 0)
+      + (escrowIsExtra ? n(loan.escrow_monthly) || 0 : 0);
+    x.debt_service = { total_annual: Math.round(monthly * 1200) / 100, escrow_left_out: !escrowIsExtra };
+  }
   return x;
 }
 

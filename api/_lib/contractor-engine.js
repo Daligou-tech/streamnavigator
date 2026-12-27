@@ -52,6 +52,7 @@ const { sendFailureAlert } = require('./alerts');
 const { failurePatch } = require('./provider-outage');
 const { extractContractorEstimates } = require('./contractor-extract');
 const { runContractorAudit, Severity } = require('./contractor-audit');
+const { todayRule } = require('./today-rule');
 const { buildContractorEmails } = require('./contractor-emails');
 
 const WRITEUP_MODEL = 'claude-sonnet-5';
@@ -122,7 +123,11 @@ documents, not the contractor, are the limit, and must name what would raise it.
 throat-clearing, no "in today's market", no "it is important to note". Do not congratulate them for being \
 careful.
 
-5. do_first is ordered by what saves the most money or risk first, and each entry must trace to a finding.
+5. When a finding says one quote is cheaper and also better, the summary says so in its first two sentences and \
+names the contractor. When a finding says the quotes trade off, say what each is better at. The customer has to \
+choose between them. Do not state how many findings there are.
+
+6. do_first is ordered by what saves the most money or risk first, and each entry must trace to a finding.
 
 Respond only by calling write_contractor_report_opening.`;
 
@@ -225,7 +230,7 @@ async function writeOpening(apiKey, audited, extraction, context) {
       body: JSON.stringify({
         model: WRITEUP_MODEL,
         max_tokens: 3000,
-        system: WRITEUP_SYSTEM,
+        system: `${WRITEUP_SYSTEM}\n\n${todayRule()}`,
         tools: [WRITEUP_TOOL],
         tool_choice: { type: 'tool', name: 'write_contractor_report_opening' },
         messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }],

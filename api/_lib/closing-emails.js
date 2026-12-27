@@ -152,7 +152,15 @@ function greeting(name) {
   return hasText(name) ? 'Hello ' + name.trim() + ',' : 'Hello,';
 }
 
+// A customer can order the audit after settlement. The errors are still worth
+// raising, but nobody can revise a figure "before we close" any more.
+function hasClosed(ctx) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(ctx.closingDate || '').trim())
+    && String(ctx.closingDate).trim() < new Date().toISOString().slice(0, 10);
+}
+
 function buildBody(who, items, ctx) {
+  const closed = hasClosed(ctx);
   const ref = loanLine(ctx);
   const out = [];
 
@@ -165,7 +173,7 @@ function buildBody(who, items, ctx) {
 
   out.push(subjectOfReview + (ref ? ' (' + ref + ')' : '') +
     ' and there ' + (items.length === 1 ? 'is one item' : 'are ' + items.length + ' items') +
-    ' I would like to understand before we go further. I may well be reading ' +
+    ' I would like to understand' + (closed ? '' : ' before we go further') + '. I may well be reading ' +
     'something wrong, so I would appreciate your help squaring ' +
     (items.length === 1 ? 'it' : 'these') + ' up.');
   out.push('');
@@ -176,7 +184,11 @@ function buildBody(who, items, ctx) {
   });
 
   const anyChangeable = items.some((f) => f.actionability === ACTIONABILITY.CHANGEABLE);
-  out.push(anyChangeable
+  out.push(closed
+    ? (items.length === 1 ? 'If this needs correcting' : 'If any of these need correcting') +
+      ', could you send a corrected Closing Disclosure and refund the difference? And if ' +
+      (items.length === 1 ? 'it is' : 'they are all') + ' correct as issued, a short explanation is enough.'
+    : anyChangeable
     ? (items.length === 1 ? 'If this needs correcting' : 'If any of these need correcting') +
       ', could you send a revised Closing Disclosure ' +
       'before we close? And if ' + (items.length === 1 ? 'it is' : 'they are all') +
@@ -196,9 +208,10 @@ function buildSubject(who, items, ctx) {
     : hasText(ctx.propertyAddress) ? ' — ' + ctx.propertyAddress.trim()
     : '';
   const noun = items.length === 1 ? 'a question' : items.length + ' questions';
+  const closed = hasClosed(ctx);
   return (who === RECIPIENT.LENDER
-    ? 'Closing Disclosure: ' + noun + ' before signing'
-    : 'Settlement statement: ' + noun + ' before closing') + ref;
+    ? 'Closing Disclosure: ' + noun + (closed ? '' : ' before signing')
+    : 'Settlement statement: ' + noun + (closed ? '' : ' before closing')) + ref;
 }
 
 function draft(who, findings, ctx) {
