@@ -310,7 +310,14 @@ async function checkStripeLinks(entries, allowedUnreferenced) {
     }
 
     row.link = link;
-    if (!link.active) {
+    if (spec.sold === false) {
+      if (link.active) {
+        row.problems.push(
+          `payment link ${link.id} is ACTIVE, but this product is not for sale. `
+          + `Anyone holding ${link.url} can buy it. Deactivate it in Stripe.`
+        );
+      }
+    } else if (!link.active) {
       row.problems.push(
         `payment link ${link.id} is DEACTIVATED in Stripe. A customer clicking `
         + 'checkout gets "The link is no longer active." and cannot buy.'
@@ -434,7 +441,8 @@ async function main() {
       const ok = r.problems.length === 0;
       const mark = ok ? green('PASS') : red('FAIL');
       const charged = r.charged == null ? '—' : money(r.charged);
-      const state = !r.link ? red('missing') : r.link.active ? green('active') : red('DEACTIVATED');
+      const state = !r.link ? red('missing') : r.link.active ? green('active')
+        : r.spec.sold === false ? green('off, not for sale') : red('DEACTIVATED');
       console.log(
         `  ${mark}  ${r.spec.label.padEnd(w)} ${String(charged).padStart(7)}   ${state}`
       );
@@ -518,7 +526,7 @@ async function main() {
 
   console.log(green(bold(
     `\nAll ${results.length} pages consistent, and all ${stripe.rows.length} `
-    + 'Stripe links are active and charge what their page advertises.\n'
+    + 'Stripe links are on or off as prices.config.json says, at the right price.\n'
   )));
   process.exit(0);
 }
