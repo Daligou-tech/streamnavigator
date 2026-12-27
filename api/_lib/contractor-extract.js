@@ -75,7 +75,10 @@ const QUOTE_SCHEMA = {
           trigger: { type: 'string', description: 'What causes this payment, copied from the document.' },
           amount: { type: 'number' },
           percent: { type: 'number' },
-          is_before_work_starts: { type: 'boolean' },
+          is_before_work_starts: {
+            type: 'boolean',
+            description: 'True when it falls due before any of the work is done: at signing, by a date before the start, or when materials are ordered or delivered.',
+          },
         },
       },
     },
@@ -269,6 +272,13 @@ function normalizeQuote(raw, index) {
   for (const key of QUOTE_ARRAY_FIELDS) {
     const value = parseMaybeJson(q[key]);
     q[key] = Array.isArray(value) ? value : [];
+  }
+  // A deposit printed only as the first line of the payment schedule was left
+  // out of deposit_amount on a real run, and the state's legal limit on
+  // deposits went unchecked.
+  if (typeof q.deposit_amount !== 'number') {
+    const atSigning = q.payment_schedule.find((p) => p.is_before_work_starts && /sign|deposit|down/i.test(p.trigger || ''));
+    if (atSigning) q.deposit_amount = atSigning.amount;
   }
   return q;
 }

@@ -580,6 +580,8 @@ check(
         // manager. A finding that tells a landlord to go and ask someone, in a
         // product that drafts the asking, should not leave them to write it.
         askManager: true,
+        letterAsk: `I pay ${money(annual)} a year for ${name.toLowerCase()} across ${unitCount} units and none of it is billed `
+          + 'back. What would ratio billing cost to run, and could we add it as leases renew?',
         detail: { utility: name, annual, unitCount, perUnitMonth },
       });
     }
@@ -638,6 +640,9 @@ check(
           + 'A leak check costs less than one month of the excess above.',
         dollarImpact: Math.round(excess * 100) / 100,
         impactKind: ImpactKind.EXCESS,
+        askManager: !!x.management && x.management.self_managed !== true,
+        letterAsk: `The ${label(name)} bill was well above its usual ${money(mid)} in `
+          + `${over.map((m) => `${m.month} (${money(m.amount)})`).join(', ')}. What caused it, and was anything checked for a leak?`,
         detail: { utility: name, median: mid, months: over },
       });
     }
@@ -1004,7 +1009,8 @@ check(
         severity: Severity.WITHIN_NORMS,
         evidence: EvidenceKind.INTERNAL_ARITHMETIC,
         actionability: Actionability.ACT_NOW,
-        basis: `${money(noi)} of net operating income against ${money(debt)} of debt service.${escrowNote}`,
+        basis: `${money(noi)} of net operating income against ${money(debt)} of debt service leaves `
+          + `${money(noi - debt)} a year after the loan payments.${escrowNote}`,
         dollarImpact: null,
         detail: { dscr },
       };

@@ -32,7 +32,7 @@ const { checkClosingConsistency } = require('./report-consistency');
 const { runDocumentAudit } = require('./closing-service');
 const { buildEmails } = require('./closing-emails');
 const { todayRule } = require('./today-rule');
-const { reviewDocuments, reviewBlock, mergeFindings } = require('./document-review');
+const { reviewDocuments, reviewBlock, mergeFindings, REVIEW_MODEL } = require('./document-review');
 const { rankFindings, Severity } = require('./closing-audit');
 const { extractRentalDocuments } = require('./rental-extract');
 const {
@@ -2107,6 +2107,12 @@ Then do what you can. Work only from what is legibly present, flag anything that
     // over, which works the same way for a closing audit, a rental audit and a
     // landlord portfolio because all three arrive as the same auditBlock.
     let maxTokens = maxTokensForWork(auditBlock);
+    // The reviewed products are written by the model that reviewed them. The
+    // smaller one told a landlord that income before the loan payments was what
+    // was left after them. Opus 5.5 refuses a forced tool, and thinks inside
+    // the same ceiling, so it gets neither the one nor less than 16000.
+    const writer = review ? REVIEW_MODEL : ANTHROPIC_MODEL;
+    if (review) maxTokens = Math.max(maxTokens, 16000);
     for (let attempt = 1; attempt <= MAX_ATTEMPTS && !report; attempt++) {
       const response = await claudeFetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
@@ -2116,11 +2122,11 @@ Then do what you can. Work only from what is legibly present, flag anything that
           'anthropic-version': '2023-06-01',
         },
         body: JSON.stringify({
-          model: ANTHROPIC_MODEL,
+          model: writer,
           max_tokens: maxTokens,
           system: systemPrompt,
           tools: [REPORT_TOOL],
-          tool_choice: { type: 'tool', name: 'submit_navigator_report' },
+          tool_choice: review ? { type: 'auto' } : { type: 'tool', name: 'submit_navigator_report' },
           messages: [{ role: 'user', content: contentBlocks }],
         }),
       });
@@ -2358,7 +2364,7 @@ Then do what you can. Work only from what is legibly present, flag anything that
       submission_id: submissionId,
       product: submission.product,
       report_json: report,
-      model: ANTHROPIC_MODEL,
+      model: writer,
     });
 
     await admin

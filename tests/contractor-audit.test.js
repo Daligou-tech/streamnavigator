@@ -313,3 +313,14 @@ test('every flagged finding carries the figures or the rule it rests on', () => 
     }
   }
 });
+
+test('a deposit printed only in the payment schedule is still held to the legal limit', () => {
+  const { normalizeQuote } = require('../api/_lib/contractor-extract');
+  const q = normalizeQuote({
+    label: 'A', total_price: 17677, payment_schedule: [
+      { trigger: 'Due when materials are delivered', amount: 8838.5, is_before_work_starts: true },
+      { trigger: 'Due at signing', amount: 5303.1, is_before_work_starts: true },
+    ],
+  }, 0);
+  assert.equal(q.deposit_amount, 5303.1);
+});

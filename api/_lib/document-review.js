@@ -206,7 +206,7 @@ async function reviewDocuments(apiKey, contentBlocks, { found, passed = [], reci
     }
     const data = await response.json();
     const call = (data.content || []).find((b) => b.type === 'tool_use');
-    if (data.stop_reason === 'tool_use' && call) return settle(call.input, found);
+    if (data.stop_reason === 'tool_use' && call && Array.isArray(call.input.findings)) return settle(call.input, found);
     lastError = new Error(`Document review did not finish (${data.stop_reason})`);
   }
   throw lastError;
