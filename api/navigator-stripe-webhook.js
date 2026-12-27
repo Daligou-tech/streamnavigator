@@ -26,6 +26,7 @@
 const Stripe = require('stripe');
 const { getSupabaseAdmin, ALLOWED_PRODUCTS } = require('./_lib/supabaseAdmin');
 const { sendFailureAlert } = require('./_lib/alerts');
+const { emailOrderConfirmation } = require('./_lib/report-delivery');
 
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -75,7 +76,7 @@ module.exports = async function handler(req, res) {
       const admin = getSupabaseAdmin();
       const { data: submission, error: readError } = await admin
         .from('navigator_submissions')
-        .select('id, product, stripe_checkout_session_id')
+        .select('id, product, email, access_token, stripe_checkout_session_id')
         .eq('id', submissionId)
         .maybeSingle();
       // Answering 200 here would tell Stripe the payment was recorded, and it
@@ -106,6 +107,8 @@ module.exports = async function handler(req, res) {
         })
         .eq('id', submissionId);
       if (writeError) throw new Error(`Could not record payment: ${writeError.message}`);
+
+      await emailOrderConfirmation(submission, session);
     }
 
     res.status(200).json({ ok: true });

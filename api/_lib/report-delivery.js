@@ -26,6 +26,7 @@
 
 const { buildReportPdfBuffer } = require('./pdf-report');
 const { toGenericReportShape } = require('./contractor-report-view');
+const { pages: PAGES } = require('../../prices.config.json');
 
 // Contractor Navigator writes to its own table and its own report shape, and
 // until now that meant it had no delivery at all: this module read
@@ -176,8 +177,60 @@ async function deliverReportByEmail(admin, submissionId) {
   return 'sent';
 }
 
+// Sent when a payment is recorded, so the customer has the amount, the date and
+// a way back to the order before the report exists. Never throws: the payment
+// is already saved, and a failed email must not make Stripe send it again.
+//
+// Links with Managed Payments on are left out, because Stripe always emails
+// those customers a receipt itself.
+async function emailOrderConfirmation(submission, session) {
+  if (session.managed_payments && session.managed_payments.enabled) return 'stripe_sends_it';
+  const to = submission.email || (session.customer_details && session.customer_details.email);
+  if (!to) return 'no_email_on_file';
+  const RESEND_API_KEY = process.env.RESEND_API_KEY;
+  const RESEND_FROM_EMAIL = process.env.RESEND_FROM_EMAIL;
+  if (!RESEND_API_KEY || !RESEND_FROM_EMAIL) return 'email_not_configured';
+
+  const page = PAGES[`${submission.product}.html`];
+  const paid = new Date(session.created * 1000)
+    .toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/New_York' });
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: RESEND_FROM_EMAIL,
+        reply_to: REPLY_TO,
+        to,
+        subject: 'Your StreamNavigator order',
+        text: [
+          'Thank you. Your payment went through.',
+          '',
+          `Product: ${page ? page.label : 'StreamNavigator report'}`,
+          `Amount paid: ${(session.amount_total / 100).toLocaleString('en-US', { style: 'currency', currency: session.currency })}`,
+          `Date: ${paid}`,
+          `Order: ${submission.id}`,
+          '',
+          'Follow your order and open your report here, on any device:',
+          statusLink(submission),
+          '',
+          'This link is private, so share it only with people who may see your report.',
+          '',
+          'Need help with this order? Reply to this email or write to hello@streamnavigator.ai.',
+        ].join('\n'),
+      }),
+    });
+    if (response.ok) return 'sent';
+    const errText = await response.text().catch(() => '');
+    console.error(`[report-delivery] Resend rejected the order confirmation for ${submission.id}: ${errText.slice(0, 200)}`);
+  } catch (err) {
+    console.error(`[report-delivery] order confirmation failed for ${submission.id}: ${err.message}`);
+  }
+  return 'send_failed';
+}
+
 // statusLink is exported rather than kept private because api/email-report-pdf.js
 // needs the same URL. Two hand-written copies of one link is how the closing
 // letters ended up with two different wordings for one letter — see
 // docs/REPORT-CONSISTENCY-AUDIT.md. One builder, two callers.
-module.exports = { deliverReportByEmail, statusLink, __internal: { statusLink, body, MARKER } };
+module.exports = { deliverReportByEmail, emailOrderConfirmation, statusLink, __internal: { statusLink, body, MARKER } };
