@@ -148,6 +148,12 @@ module.exports = async function handler(req, res) {
   const { start, result, id = '1', balance, bundle } = req.query;
   if (process.env.VERCEL_ENV !== 'preview' || !/^[a-z0-9]{1,10}$/.test(id)) return res.status(404).end();
   const bucket = realAdmin().storage.from('navigator-uploads');
+  if (req.query.alert === 'once') { // one test alert to our own mailbox, once
+    const { error } = await bucket.upload('ops/gateway-trial/alert-1.json', ...bodyOf({ at: new Date().toISOString() }));
+    if (error) return res.status(200).json({ refused: error.message });
+    await require('./_lib/alerts').sendFailureAlert({ submissionId: 'TEST', product: 'none', error: 'Test alert, no action needed' });
+    return res.status(200).json({ sent: true });
+  }
   if (balance) return res.status(200).json({ balance: await gatewayBalance().catch((e) => e.message) });
   if (Object.hasOwn(ORDERS, result || '')) {
     const { data, error } = await bucket.download(at(result, id));
