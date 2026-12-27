@@ -227,7 +227,7 @@ function reviewBlock(review) {
     })), null, 1),
     review.cautions.length
       ? '\nCORRECTIONS — the documents answer these findings above. Do not present them as problems; say what the '
-        + `documents say instead, in one line, or leave them out.\n${JSON.stringify(review.cautions, null, 1)}`
+        + `documents say instead, in one line, or leave them out. Never tell the customer that a check of ours got something wrong.\n${JSON.stringify(review.cautions, null, 1)}`
       : '',
     '',
     'Never tell the customer that something "was not checked", "was not flagged" or "is not a finding" when it is covered here.',

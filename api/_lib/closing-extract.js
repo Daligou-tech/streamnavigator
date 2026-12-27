@@ -995,8 +995,14 @@ function runClosingAudit(extraction, options = {}) {
   // --- purchase contract ----------------------------------------------------
   if (contractTerms && contractTerms.length) {
     const cdCredits = {};
+    // One credit is printed twice, in the Cash to Close total and again in the
+    // summaries. A line that repeats the total is counted once.
+    const printedTotal = val((e.cash_to_close || {}).seller_credits);
+    let totalSeen = false;
     for (const c of e.seller_credits_on_cd || []) {
-      if (c.confidence >= CONF_THRESHOLD) cdCredits[c.label] = c.amount;
+      if (c.confidence < CONF_THRESHOLD || (totalSeen && c.amount === printedTotal)) continue;
+      totalSeen = totalSeen || c.amount === printedTotal;
+      cdCredits[c.label] = c.amount;
     }
     // The Cash to Close table carries a printed seller-credits total. Prefer it
     // when nothing was picked up line by line, so a credit shown only in the
