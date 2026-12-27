@@ -60,7 +60,7 @@ GATEWAY_READY.push(...supa.ALLOWED_PRODUCTS);
 
 const doc = (name) => ({ name, type: 'application/pdf', dataBase64: fs.readFileSync(path.join(process.cwd(), 'trial-docs', name)).toString('base64') });
 const ORDERS = {
-  closing: async () => ({ files: [doc('closing-disclosure.pdf'), doc('loan-estimate.pdf')], answers: { property_type: 'single_family', provider_list: 'yes', transaction_type: 'purchase' } }),
+  closing: async () => ({ files: [doc('closing-disclosure.pdf'), doc('loan-estimate.pdf')], property_type: 'single_family', provider_list: 'yes', transaction_type: 'purchase' }),
   insurance: async () => ({ formData: { category: 'Home' }, files: [doc('insurance-renewal-notice.pdf'), doc('insurance-prior-policy.pdf')] }),
   'home-savings': async () => ({ files: [doc('xfinity-internet-sept-2026.pdf'), doc('verizon-wireless-sept-2026.pdf')], formData: { bills: [
     { kind: 'internet', provider: 'Xfinity', monthly: 75, equipmentRental: false }, { kind: 'mobile', provider: 'Verizon', monthly: 120 }] } }),
@@ -104,7 +104,7 @@ async function run(product) {
     if (String(url).includes('ai-gateway') && String(url).endsWith('/messages')) {
       const b = await r.clone().json().catch(() => ({}));
       const u = b.usage || {};
-      calls.push({ model: b.model, status: r.status, ms: Date.now() - t, stop: b.stop_reason, in: u.input_tokens, out: u.output_tokens, cache_read: u.cache_read_input_tokens, cache_write: u.cache_creation_input_tokens, tools: u.server_tool_use, error: r.ok ? undefined : JSON.stringify(b).slice(0, 500) });
+      calls.push({ model: b.model, status: r.status, ms: Date.now() - t, stop: b.stop_reason, in: u.input_tokens, out: u.output_tokens, cache_read: u.cache_read_input_tokens, cache_write: u.cache_creation_input_tokens, tools: u.server_tool_use, output: (b.content || []).filter((c) => c.type === 'tool_use').map((c) => JSON.stringify(c.input)).join('\n').slice(0, 60000), error: r.ok ? undefined : JSON.stringify(b).slice(0, 500) });
     }
     return r;
   };
