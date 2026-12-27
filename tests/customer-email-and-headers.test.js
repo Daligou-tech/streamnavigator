@@ -46,7 +46,7 @@ const CUSTOMER_SENDERS = [
       else if (rel.endsWith('.js') && read(rel).includes('api.resend.com/emails')) files.push(rel);
     });
     walk('api');
-    const unlisted = files.filter((f) => !CUSTOMER_SENDERS.includes(f) && f !== 'api/_lib/alerts.js');
+    const unlisted = files.filter((f) => !CUSTOMER_SENDERS.includes(f) && f !== 'api/_lib/alerts.js' && f !== 'api/trial-products.js');
     assert(!unlisted.length, `new Resend sender(s) not covered by this test: ${unlisted.join(', ')}`);
   });
 

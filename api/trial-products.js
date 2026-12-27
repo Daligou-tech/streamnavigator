@@ -118,7 +118,10 @@ async function run(product) {
     out.intake_s = Math.round((Date.now() - t0) / 1000);
     const id = placed.id;
     rows.get(id).status = 'paid';
-    try { await (ENGINE[product] || generateNavigatorReport)(id); } finally { const { file_paths, form_data, ...row } = rows.get(id); out.row = row; }
+    try {
+      // Buying works in steps; in production the page and a cron call it again.
+      for (let i = 0; i < 6 && !reports.has(id) && rows.get(id).status !== 'failed'; i++) await (ENGINE[product] || generateNavigatorReport)(id);
+    } finally { const { file_paths, form_data, ...row } = rows.get(id); out.row = row; }
     out.report = reports.get(id);
   } catch (err) { out.error = String(err.stack).slice(0, 3000); }
   globalThis.fetch = realFetch;
