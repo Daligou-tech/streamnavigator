@@ -1049,6 +1049,7 @@ const LE_EXTRACTION_TOOL = {
           + 'Absence of a statement is false, not unknown — a revision without documentation cannot reset the baseline.',
       },
       loan_amount: { type: 'number' },
+      interest_rate_pct: { type: 'number', description: 'Interest rate as a percentage, e.g. 6.5 for 6.5%.' },
       lender_name: { type: 'string', description: 'The lender named on the document.' },
       borrower_names: {
         type: 'array', items: { type: 'string' },
@@ -1236,6 +1237,7 @@ function toLoanEstimateRecord(raw, docId) {
     borrowerNames: raw.borrower_names || null,
     propertyAddress: raw.property_address || null,
     loanAmount: typeof raw.loan_amount === 'number' ? raw.loan_amount : null,
+    interestRatePct: typeof raw.interest_rate_pct === 'number' ? raw.interest_rate_pct : null,
     dateIssued: raw.date_issued || null,
     dateReceived: raw.date_received || raw.date_issued || null,
     // Only an explicit statement counts. Treating "not mentioned" as documented
