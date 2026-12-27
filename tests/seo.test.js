@@ -67,5 +67,5 @@ test('every public page is linked from another one', () => {
 });
 
 test('only public pages are submitted to search engines', () => {
-  assert.deepEqual(urlsFor(['hoa.html', 'dashboard.html', 'index.html']), [`${SITE}/`, `${SITE}/hoa`]);
+  assert.deepEqual(urlsFor(['hoa.html', 'streaming.html', 'dashboard.html', 'index.html']), [`${SITE}/`, `${SITE}/streaming`]);
 });

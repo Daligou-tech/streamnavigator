@@ -36,7 +36,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   const payBtn = document.getElementById('pay-btn');
-  if (payBtn) showIfClosed(payBtn);
+  if (payBtn && !payBtn.closest('[hidden]')) showIfClosed(payBtn);
 });
 
 // Tells a visitor at the top of the page that a report is not on sale, instead
@@ -46,10 +46,10 @@ async function showIfClosed(payBtn) {
   const notice = document.createElement('p');
   notice.style.cssText = 'box-sizing:border-box; width:calc(100% - 32px); max-width:680px; margin:20px auto; padding:14px 18px; background:#fff; border:2px solid; border-radius:8px; font-weight:600; text-align:center;';
   notice.setAttribute('role', 'status');
-  notice.textContent = 'This report isn’t available right now. Please don’t fill in the form or upload anything yet.';
+  notice.textContent = 'This report is no longer for sale. Please don’t fill in the form or upload anything.';
   document.querySelector('header').after(notice);
   const atButton = notice.cloneNode();
-  atButton.textContent = 'This report isn’t available right now.';
+  atButton.textContent = 'This report is no longer for sale.';
   payBtn.after(atButton);
   payBtn.style.display = 'none';
 }

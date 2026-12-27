@@ -221,14 +221,6 @@ test('everything the review said to REMOVE is gone', () => {
 
 // ======================================================== §13/§14 price + plan
 
-test('the recommended price is the one being charged', () => {
-  assert.strictEqual(E.PRICING.annualCents, 1999);
-  assert.ok(E.PRICING.annualCents <= E.PRICING.maxDefensibleCents);
-  for (const [name, page] of Object.entries(surfaces)) {
-    assert.ok(/\$19\.99/.test(page), `${name} does not show $19.99`);
-  }
-});
-
 test('the blueprint notifications all exist', () => {
   assert.ok(/last_notified_action/.test(cron), 'emails on change only is gone');
   assert.ok(/MIN_DAYS_BETWEEN_EMAILS/.test(cron), 'the per-service email cap is gone');

@@ -204,52 +204,20 @@ test('the migrations for all of this are recorded in the repo', () => {
   const dir = path.join(root, 'data', 'migrations');
   const files = fs.readdirSync(dir);
   const all = files.map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
-  for (const col of ['next_renewal_date', 'billing_period', 'is_promo_rate', 'suggestion_snoozed_until', 'viewer']) {
+  for (const col of ['next_renewal_date', 'billing_period', 'is_promo_rate', 'suggestion_snoozed_until', 'viewer', 'airs_on']) {
     assert.ok(all.includes(col), `no migration adds ${col}`);
   }
 });
 
 // -------------------------------------------------------------------- pricing
 
-test('one tier, at the recommended price, on every surface', () => {
-  assert.strictEqual(ENGINE.PRICING.annualCents, 1999, 'the engine price is not $19.99');
-  for (const [name, page] of pages) {
-    assert.ok(/\$19\.99/.test(page), `${name} does not show the $19.99 price`);
-    const retired = offenders(page, /\$4\.99\s*<span>\/mo|\$8\.99\s*<span>\/mo|Subscribe to (Pro|Family)/);
-    assert.strictEqual(retired.length, 0, `${name} still sells a retired tier on line(s) ${retired.join(', ')}`);
-  }
-});
-
-test('a price is never displayed against a checkout that would charge something else', () => {
-  // The bug this guards: buying.html once displayed $39 while its button
-  // still pointed at the $19 payment link. Until the $19.99/year Stripe link
-  // exists, the button must stay an obvious placeholder that the click
-  // handler intercepts — never a live link at the old price.
-  const site = pages.find(([f]) => f === 'streaming.html')[1];
-  const links = site.match(/data-stripe-link="[^"]*"[^>]*|href="[^"]*"[^>]*data-stripe-link/g) || [];
-  const hasPlaceholder = /href="REPLACE_WITH_ANNUAL_PAYMENT_LINK"[^>]*data-stripe-link/.test(site);
-  const hasRealLink = /href="https:\/\/buy\.stripe\.com\/[^"]+"[^>]*data-stripe-link/.test(site);
-  assert.ok(hasPlaceholder || hasRealLink, 'the subscribe button has neither a placeholder nor a real Stripe link');
-  assert.ok(links.length <= 2, 'more than one checkout link on a single-tier page');
-  if (hasPlaceholder) {
-    assert.ok(/REPLACE_WITH_/.test(site) && /e\.preventDefault\(\)/.test(site),
-      'the placeholder link is not intercepted, so a customer could be sent to a dead checkout');
-  }
-});
-
 test('the retired Stripe links are documented as needing deactivation', () => {
   const cfg = JSON.parse(fs.readFileSync(path.join(root, 'prices.config.json'), 'utf8'));
   const entries = Object.entries(cfg.unreferencedActiveLinks).filter(([k]) => k !== '_comment');
   assert.ok(entries.length >= 2, 'the old monthly links are no longer listed');
   for (const [id, reason] of entries) {
-    // The one live exception is the $19.99/year link itself: streaming.html
-    // sits in _skipped, so no `pages` entry can point at it.
-    if (/^LIVE\b/.test(reason)) {
-      const page = fs.readFileSync(path.join(root, 'streaming.html'), 'utf8');
-      assert.ok(/href="https:\/\/buy\.stripe\.com\//.test(page),
-        `${id} is listed as LIVE but streaming.html links to no Payment Link`);
-      continue;
-    }
+    // Its link stays active in Stripe by decision; no page carries it.
+    if (/^NOT SOLD\b/.test(reason)) continue;
     assert.ok(/DEACTIVATED/.test(reason),
       `${id} is unreferenced but its note does not say it must be deactivated in Stripe`);
   }
@@ -261,6 +229,13 @@ test('every dollar figure is shown with the date its prices were checked', () =>
   for (const [name, page] of pages) {
     assert.ok(/data-catalog-verified/.test(page), `${name} shows savings with no "prices checked on" date`);
   }
+});
+
+test('each price is shown with the page and date it came from, or not at all', () => {
+  const site = pages.find(([f]) => f === 'streaming.html')[1];
+  assert.ok(/Price from \$\{svc\.source\}, checked/.test(site), 'the plan picker does not say where a price came from');
+  assert.ok(/price not confirmed/.test(site), 'an unconfirmed price is not called that');
+  assert.ok(!/current (published )?pric/i.test(site), 'the page calls its prices current');
 });
 
 test('the data source is named where its dates are used', () => {

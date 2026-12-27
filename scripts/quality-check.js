@@ -36,11 +36,11 @@ const CONFIG = JSON.parse(fs.readFileSync(path.join(ROOT, 'prices.config.json'),
 // .invalid can never be a real mailbox, and test-submissions.js marks the row is_test.
 const TEST_EMAIL = 'quality-check@internal.invalid';
 
-// The $19.99/year plan is outside prices.config.json's `pages` (see _skipped there).
+// The $19.99/year plan is no longer sold, so no page has to carry its link.
 const STREAMING_LINK = '9B68wP7cgbaA4W81BuabK0n';
 
 // Reached from other pages, so not in the sitemap.
-const EXTRA_PAGES = ['/dashboard', '/closing-scorecard', '/navigator-status', '/contractor-report'];
+const EXTRA_PAGES = ['/dashboard', '/navigator-status', '/contractor-report'];
 
 const dollars = (text) => (String(text || '').match(/\$\s*[\d,]+(?:\.\d+)?/g) || [])
   .map((m) => Number(m.replace(/[$,\s]/g, '')));
@@ -96,7 +96,6 @@ function priceProblems(pagePath, html, config = CONFIG) {
   if (pagePath === '/closing-scorecard' && !stripe.includes(config.pages['closing.html'].stripeLinkId)) {
     problems.push('has lost its checkout link');
   }
-  if (pagePath === '/streaming' && !stripe.includes(STREAMING_LINK)) problems.push('has lost its checkout link');
   return problems;
 }
 

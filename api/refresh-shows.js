@@ -113,7 +113,7 @@ module.exports = async function handler(req, res) {
 
       // 1) Refresh the show's next air date, if this row has a show to check.
       if (row.show_query) {
-        const found = await fetchNextAirDate(row.tvmaze_show_id, row.show_query);
+        const found = await fetchNextAirDate(row.tvmaze_show_id, row.show_query, row.service_name);
         showsChecked++;
         patch.show_checked_at = new Date().toISOString();
         if (found) {
@@ -232,7 +232,7 @@ module.exports = async function handler(req, res) {
   let favoriteRows = []; // all favorites (shows AND sports), kept for step 5 below
   try {
     const favRes = await fetch(
-      `${SUPABASE_URL}/rest/v1/favorite_watches?select=id,user_id,kind,title,service_name,tvmaze_show_id,next_air_date,currently_airing,viewer`,
+      `${SUPABASE_URL}/rest/v1/favorite_watches?select=id,user_id,kind,title,service_name,tvmaze_show_id,next_air_date,currently_airing,airs_on,viewer`,
       { headers }
     );
     if (favRes.ok) {
@@ -240,12 +240,13 @@ module.exports = async function handler(req, res) {
       for (const fav of favoriteRows) {
         if (fav.kind !== 'show') continue; // sports carry no air date to refresh
         try {
-          const found = await fetchNextAirDate(fav.tvmaze_show_id, fav.title);
+          const found = await fetchNextAirDate(fav.tvmaze_show_id, fav.title, fav.service_name);
           favoriteShowsChecked++;
           const patch = { checked_at: new Date().toISOString() };
           if (found) {
             patch.next_air_date = found.date;
             patch.currently_airing = !!found.currentlyAiring;
+            patch.airs_on = found.airsOn;
             if (found.id) patch.tvmaze_show_id = found.id;
           }
           const upRes = await fetch(`${SUPABASE_URL}/rest/v1/favorite_watches?id=eq.${fav.id}`, {
@@ -322,9 +323,10 @@ module.exports = async function handler(req, res) {
             continue;
           }
           if (decision.action === row.last_notified_action) continue; // already emailed about this exact recommendation
-          // ...and never more than one email per service per 30 days, even
-          // when the recommendation genuinely changed.
-          if (row.last_notified_at) {
+          // ...and never more than one "switch it off" email per service per
+          // 30 days, even when the recommendation genuinely changed. "Your
+          // show is back" is about a date and is no use late, so it always goes.
+          if (decision.action !== 'activate' && row.last_notified_at) {
             const since = Math.round((new Date(todayStr + 'T00:00:00') - new Date(row.last_notified_at)) / 86400000);
             if (since >= 0 && since < MIN_DAYS_BETWEEN_EMAILS) continue;
           }
@@ -513,7 +515,7 @@ const ENGINE = require('../navigator-streaming-engine.js');
 // engine so the page and the email quote the same numbers.
 const RESTART_LEAD_DAYS = ENGINE.RESTART_LEAD_DAYS;
 
-// One email per service per 30 days, whatever happens. The change-detection
+// One "switch it off" email per service per 30 days. The change-detection
 // below already suppresses repeats of the SAME recommendation, but a row that
 // flips between two states (a show gets a date, the date slips, it goes away
 // again) could otherwise mail someone every few days about one subscription.
@@ -616,7 +618,8 @@ function escapeHtmlEmail(s) {
 // "currently airing" signal from them: an episode aired in roughly the last
 // 10 days and the show's status is still "Running" (more episodes expected).
 // Mirrors the same logic in dashboard.html's client-side lookupShow().
-async function fetchNextAirDate(tvmazeId, showQuery) {
+// Dates are kept only if they are dates on the service the customer tagged.
+async function fetchNextAirDate(tvmazeId, showQuery, serviceName) {
   try {
     const url = tvmazeId
       ? `https://api.tvmaze.com/shows/${tvmazeId}?embed[]=nextepisode&embed[]=previousepisode`
@@ -634,7 +637,8 @@ async function fetchNextAirDate(tvmazeId, showQuery) {
       const daysSince = Math.round((today - prevDate) / 86400000);
       if (daysSince >= 0 && daysSince <= 10) currentlyAiring = true;
     }
-    return { date: airdate || null, id: data.id || null, currentlyAiring };
+    const on = ENGINE.confirmOn({ nextAirDate: airdate || null, currentlyAiring, ...ENGINE.showHome(data) }, serviceName);
+    return { date: on.nextAirDate, id: data.id || null, currentlyAiring: on.currentlyAiring, airsOn: on.airsOn };
   } catch (err) {
     return null;
   }

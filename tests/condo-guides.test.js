@@ -41,35 +41,20 @@ test('the message says which side of 10% and 15% the budget falls on', () => {
 });
 
 for (const slug of GUIDES) {
-  test(`/${slug} is in the sitemap, cites sources and leads to the free check`, () => {
+  test(`/${slug} is in the sitemap, cites sources and links to no closed check`, () => {
     const page = read(`${slug}.html`);
     assert.ok(read('sitemap.xml').includes(`https://www.streamnavigator.ai/${slug}<`));
     assert.ok(page.includes(`rel="canonical" href="https://www.streamnavigator.ai/${slug}"`));
     assert.match(page, /<h2>Sources<\/h2>/);
-    assert.match(page, /href="\/hoa-scorecard"/);
+    assert.doesNotMatch(page, /\/hoa|scorecard|document check|guide\.js/);
     assert.match(page, /not legal, lending or financial advice/);
   });
 }
 
-test('the 15% page covers the exceptions and does not oversell the free check', () => {
+test('the 15% page covers the exceptions', () => {
   const page = read('condo-reserve-requirement.html');
   assert.match(page, /reserve study can be used instead/);
   assert.match(page, /The date could move/);
-  assert.match(page, /It does not test the 15% rule/);
-});
-
-test('no guide sends anyone to the free check until the site says it is open', () => {
-  for (const slug of GUIDES) {
-    const page = read(`${slug}.html`);
-    const links = page.match(/<a [^>]*href="\/(hoa|closing)-scorecard"[^>]*>/g);
-    assert.ok(links.length);
-    for (const link of links) {
-      assert.match(link, /check-open/);
-      assert.match(link, / hidden>/);
-    }
-    assert.match(page, /class="check-closed"><strong>Our document check is temporarily closed/);
-    assert.match(page, /src="\/guide\.js"/);
-  }
 });
 
 test('the role answer is one of a fixed list and carries nothing else', () => {
