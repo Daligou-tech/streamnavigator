@@ -17,6 +17,16 @@
       "source": "/home",
       "destination": "/",
       "permanent": true
+    },
+    {
+      "source": "/home-maintenance",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/government-money",
+      "destination": "/",
+      "permanent": false
     }
   ],
   "crons": [

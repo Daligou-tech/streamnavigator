@@ -267,6 +267,35 @@ test('the price is never full when no upgrade check produced a result', () => {
 });
 
 // ---------------------------------------------------------------------------
+// the list of checks in the report
+// ---------------------------------------------------------------------------
+
+test('the report lists every check once, with a result for each', () => {
+  const answers = { property_type: 'single_family' };
+  const audited = svc.runDocumentAudit({
+    extraction: {
+      document_type: 'closing_disclosure', closing_date: '2027-01-15', line_items: [], section_totals: {}, cash_to_close: {},
+      loan_amount: 340000, interest_rate_pct: 6.625,
+      prepaid_interest: { amount: 1419.33, days: 23, confidence: 1 },
+      escrow: { annual_disbursements: [{ item: 'Property taxes', annual_amount: 3570, confidence: 1 }] },
+      prorations: [{ label: 'County Taxes', charged_amount: 136.93, payer: 'seller', confidence: 1, period_start: '2027-01-01', period_end: '2027-01-14' }],
+    },
+    answers,
+  });
+  const section = svc.listChecks(audited, { loanEstimates: null, answers });
+  const text = section.items.join('\n');
+  for (const c of svc.CATALOG) assert.strictEqual(text.split(c.label).length, 2, c.label);
+  const counted = section.items.reduce((n, i) => n + Number(/\((\d+)\):/.exec(i)[1]), 0);
+  assert.strictEqual(counted, svc.CATALOG.length);
+  const line = (start) => section.items.filter((i) => i.startsWith(start)).join('\n');
+  assert.ok(/Prepaid interest matches/.test(line('Found a problem')));
+  assert.ok(/prorations are correctly/.test(line('Passed')));
+  assert.ok(/it needs your Loan Estimate \(7\):.*No zero-tolerance charge increased/.test(line('Could not be checked')));
+  assert.ok(/APR agrees/.test(line('Could not be checked')));
+  assert.ok(/Discount points/.test(line('Did not apply')));
+});
+
+// ---------------------------------------------------------------------------
 // degradation
 // ---------------------------------------------------------------------------
 

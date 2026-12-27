@@ -285,8 +285,9 @@ function checkPrepaidInterest(opts) {
       `${usd(toCents(loanAmount))} at ${annualRatePct}% = ${usd(toCents(pd))}/day on a ` +
       `${actualBasis}-day basis; ${days} days from ${isoDate(close)} to month end`,
     whyItMatters:
-      'Prepaid interest is a no-tolerance item under Reg Z, so a Loan Estimate comparison will ' +
-      'never catch it. It is pure arithmetic and is routinely miscalculated when the closing date moves.',
+      'This is arithmetic on figures printed on the form: one day of interest, times the days from ' +
+      'closing to the end of the month. No limit applies to how far it may move from the Loan ' +
+      'Estimate, so the day count is what to question.',
     recommendedAction:
       `Ask the lender to show the day count. The charge implies about ${impliedDays.toFixed(1)} ` +
       `days, not ${days}.`,
@@ -386,7 +387,42 @@ function checkProration(opts) {
     dayBasis = null,
     payer = 'buyer',
     toleranceDollars = 2.0,
+    annualSource = null,
   } = opts;
+
+  // The form usually prints the dates being charged ("County Taxes 1/1/27 to
+  // 1/14/27"), not the whole tax year. Dates that stop or start at closing are
+  // that share, counted in days of a yearly bill.
+  const span = daysBetween(periodStart, periodEnd) + 1;
+  if (span < 180 && [periodStart, periodEnd].some((d) => Math.abs(daysBetween(d, prorationDate)) <= 1)) {
+    const charged = toCents(chargedAmount);
+    const [expected, year] = [365, 360, 366]
+      .map((y) => [Math.round((toCents(annualAmount) / y) * span), y])
+      .sort((a, b) => Math.abs(a[0] - charged) - Math.abs(b[0] - charged))[0];
+    const variance = charged - expected;
+    const ok = Math.abs(variance) <= toCents(toleranceDollars);
+    return finding({
+      checkId: 'PRORATION',
+      title: ok ? `${label}: the split is right` : `${label}: the split does not match the yearly amount`,
+      // The yearly figure may be next year's estimate rather than the bill that
+      // was split, so a difference is a question and not a proven error.
+      severity: ok ? Severity.WITHIN_NORMS : Severity.REQUIRES_DOCUMENTATION,
+      evidence: EvidenceKind.INTERNAL_ARITHMETIC,
+      actionability: ok ? Actionability.LIKELY_LOCKED : Actionability.CHANGEABLE_BEFORE_CLOSING,
+      charged: toDollars(charged),
+      expected: toDollars(expected),
+      variance: toDollars(variance),
+      basis:
+        `${usd(toCents(annualAmount))} a year${annualSource ? ` (${annualSource})` : ''} over ${year} days, for the ` +
+        `${span} days from ${isoDate(periodStart)} to ${isoDate(periodEnd)}, is ${usd(expected)}. ` +
+        `The Closing Disclosure shows ${usd(charged)}.`,
+      recommendedAction: ok
+        ? ''
+        : 'Ask the settlement agent which yearly bill was used and how many days were counted.',
+      askSettlement: !ok,
+      detail: { days: span, basis: year },
+    });
+  }
 
   const totalDays = daysBetween(periodStart, periodEnd) + 1;
   const basis = dayBasis || totalDays;
@@ -1078,8 +1114,9 @@ function analyzeTolerances(baseline, cdCharges, lenderProvidedWrittenList) {
     if (bucket === Bucket.TEN_PCT) {
       // A Loan Estimate can print recording fees and transfer taxes as one
       // figure. Set against the recording fees alone it reads as a large fall,
-      // and would hide a real increase elsewhere in the same total.
-      if (cd.section === 'E' && TAX_LABEL.test(le.label || '') && !TAX_LABEL.test(cd.label || '')) continue;
+      // and would hide a real increase elsewhere in the same total. When it did
+      // not fall there is nothing to hide, and the fee belongs in the total.
+      if (cdAmt < leAmt && cd.section === 'E' && TAX_LABEL.test(le.label || '') && !TAX_LABEL.test(cd.label || '')) continue;
       tenBase += leAmt;
       tenFinal += cdAmt;
       tenLines.push(`${cd.label}: ${toDollars(leAmt)} -> ${toDollars(cdAmt)}`);
@@ -1202,20 +1239,23 @@ function analyzeTolerances(baseline, cdCharges, lenderProvidedWrittenList) {
           detail: { bucket: Bucket.TEN_PCT },
         })
       );
-    } else if (tenFinal > tenBase) {
-      // Something in this group went up. Without this the customer sees a fee
-      // rise on their own documents and a report that never mentions it.
+    } else {
+      // Something in this group may have gone up. Without this the customer sees
+      // a fee rise on their own documents and a report that never mentions it.
       findings.push(
         finding({
           checkId: 'TRID_TEN_PERCENT',
-          title: 'Fees tested as a group rose, but stayed within the 10% limit',
+          title: tenFinal > tenBase
+            ? 'Fees tested as a group rose, but stayed within the 10% limit'
+            : 'Fees tested as a group did not rise',
           severity: Severity.WITHIN_NORMS,
           evidence: EvidenceKind.HARD_STATUTE,
           actionability: Actionability.LIKELY_LOCKED,
           basis:
             `12 CFR 1026.19(e)(3)(ii): the Loan Estimate total of ${usd(tenBase)} may rise to ` +
             `${usd(allowed)}, and the Closing Disclosure total is ${usd(tenFinal)}. The limit applies ` +
-            `to the total, not to each fee. Lines: ` + tenLines.join('; '),
+            `to the total, not to each fee, and not to a provider you chose yourself from outside the ` +
+            `lender's written list. Lines: ` + tenLines.join('; '),
           detail: { bucket: Bucket.TEN_PCT },
         })
       );
@@ -1298,7 +1338,7 @@ function checkRateAgainstEstimate(opts) {
       evidence: EvidenceKind.INTERNAL_ARITHMETIC,
       actionability: Actionability.LIKELY_LOCKED,
       basis: `${source} shows ${from}; the Closing Disclosure shows ${to}.`,
-      whyItMatters: 'A rate that moved in your favour is worth knowing about, and worth checking '
+      whyItMatters: 'A rate that moved in your favor is worth knowing about, and worth checking '
         + 'is really what you are signing.',
       detail: rateDetail,
     });
@@ -1323,7 +1363,7 @@ function checkRateAgainstEstimate(opts) {
       + 'difference between these two documents, and it is worth more than every fee on the page.',
     recommendedAction:
       'Ask the lender whether your rate was locked, when the lock expired, and why the rate on the '
-      + 'Closing Disclosure differs. If it was locked and unexpired, ask them to honour the locked '
+      + 'Closing Disclosure differs. If it was locked and unexpired, ask them to honor the locked '
       + 'rate before you sign.',
     askLender: true,
     detail: { cd_rate_pct: cdRatePct, le_rate_pct: leRatePct, delta_pct: delta },

@@ -41,8 +41,9 @@ function _setFetch(fn) { fetchImpl = fn; cache = null; }
 // The gateway's credit is prepaid and nothing tops it up, so new orders stop
 // while enough is left to write the reports already paid for. A balance that
 // cannot be read stops them too, but `unverified` keeps it from being emailed
-// to the owner as an outage.
-const RESERVE_USD = 5;
+// to the owner as an outage. $3 is about five of the dearest reports measured
+// on long documents ($0.58, December 2026).
+const RESERVE_USD = 3;
 
 async function creditLeft() {
   try {

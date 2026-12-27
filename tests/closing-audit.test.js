@@ -155,6 +155,20 @@ test('no disbursement data means no conclusion, not a guess', () => {
 
 // --- prorations -------------------------------------------------------------
 
+test('a tax line that prints only the days being charged is checked against the yearly bill', () => {
+  const line = {
+    label: 'County Taxes', annualAmount: 3570, periodStart: '2027-01-01', periodEnd: '2027-01-14',
+    prorationDate: '2027-01-15', chargedAmount: 136.93, payer: 'seller',
+  };
+  const right = checkProration(line);
+  assert.equal(right.severity, 'within_norms');
+  assert.equal(right.expected, 136.93);
+  assert.match(right.basis, /14 days/);
+  const wrong = checkProration({ ...line, chargedAmount: 236.93 });
+  assert.equal(wrong.severity, Severity.REQUIRES_DOCUMENTATION);
+  assert.equal(wrong.askSettlement, true);
+});
+
 test("buyer's share of a calendar-year tax proration", () => {
   // 7300 / 365 = 20.00/day; 1..31 Dec = 31 days = 620.00
   const f = checkProration({
@@ -434,6 +448,20 @@ test('a charge we cannot match is reported as ambiguous, not as an increase', ()
 
 test('the cure deadline is 60 days after consummation', () => {
   assert.match(cureDeadlineNote('2026-03-18'), /2026-05-17/);
+});
+
+test('recording fees that did not fall are counted in the 10% group', () => {
+  const base = le('LE1', '2026-12-15', null, null, {
+    rec: { label: 'Recording Fees and Other Taxes', amount: 90, category: 'recording_fee' },
+    sur: { label: 'Survey Fee', amount: 2477, category: 'survey', shoppable: true },
+  });
+  const ten = analyzeTolerances(base, {
+    rec: { section: 'E', label: 'Recording Fees', amount: 90, category: 'recording_fee' },
+    sur: { section: 'C', label: 'Survey Fee', amount: 2547, category: 'survey', shoppable: true },
+  }, true).find((f) => f.checkId === 'TRID_TEN_PERCENT');
+  assert.equal(ten.severity, 'within_norms');
+  assert.match(ten.basis, /\$2,567\.00 may rise to \$2,823\.70, and the Closing Disclosure total is \$2,637\.00/);
+  assert.match(ten.basis, /not to a provider you chose yourself/);
 });
 
 // --- contract ---------------------------------------------------------------
