@@ -13,14 +13,14 @@
 // works immediately with no extra setup. Requires:
 //   RESEND_API_KEY   — from the Resend dashboard (shared with refresh-shows.js)
 //   RESEND_FROM_EMAIL — the verified "from" address (shared with refresh-shows.js)
-//   ALERT_EMAIL_TO   — where THIS alert (to the site owner, not a customer)
-//                       should be sent; refresh-shows.js has no equivalent
-//                       since its emails go to individual customers instead.
+// Alerts go to ALERT_TO, the mailbox the business reads every day.
 //
 // Deliberately fails silently (logs, never throws): a broken alert should
 // never be the thing that turns a handled failure into an unhandled one.
 // Also deliberately does nothing at all if the env vars aren't set yet,
 // so this is safe to deploy before Resend is configured.
+const ALERT_TO = 'hello@streamnavigator.ai';
+
 // `refundQueued` says whether the money is already on its way back. Products
 // differ: HOA marks refund_state='due' the moment it gives up and
 // api/process-refunds.js returns the payment within ten minutes, while the
@@ -32,8 +32,7 @@
 async function sendFailureAlert({ submissionId, product, error, refundQueued = false, paused = false }) {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.RESEND_FROM_EMAIL;
-  const to = process.env.ALERT_EMAIL_TO;
-  if (!apiKey || !from || !to) return;
+  if (!apiKey || !from) return;
 
   // A paused submission has not failed, so the subject and opening line must
   // not say it has. An operator who reads "failed — a customer paid and did
@@ -67,7 +66,7 @@ async function sendFailureAlert({ submissionId, product, error, refundQueued = f
       },
       body: JSON.stringify({
         from,
-        to,
+        to: ALERT_TO,
         subject,
         text: `${lead}\n\nSubmission ID: ${submissionId}\nProduct: ${product}\nError: ${error}\n\n${closing}`,
       }),
@@ -138,9 +137,8 @@ const OUTAGE_CAUSES = {
 async function sendOutageAlert({ recovered = false, reason, since }) {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.RESEND_FROM_EMAIL;
-  const to = process.env.ALERT_EMAIL_TO;
-  if (!apiKey || !from || !to) {
-    console.warn('[alerts] outage alert not sent: RESEND_API_KEY, RESEND_FROM_EMAIL or ALERT_EMAIL_TO is not set');
+  if (!apiKey || !from) {
+    console.warn('[alerts] outage alert not sent: RESEND_API_KEY or RESEND_FROM_EMAIL is not set');
     return false;
   }
 
@@ -156,7 +154,7 @@ async function sendOutageAlert({ recovered = false, reason, since }) {
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to, subject, text }),
+      body: JSON.stringify({ from, to: ALERT_TO, subject, text }),
     });
     if (response.ok) return true;
     const bodyText = await response.text().catch(() => '');
