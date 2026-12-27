@@ -549,6 +549,11 @@
       </div>
     </div>
 
+    <div id="payment-failed" role="alert" hidden style="background:var(--flag-tint); border:1px solid var(--danger-deep); border-radius:12px; padding:14px 18px; margin-bottom:20px;">
+      <p id="payment-failed-text" style="margin:0 0 10px;"></p>
+      <button type="button" class="btn btn-dark" id="payment-failed-btn">Update your card</button>
+    </div>
+
     <div class="savings-banner" id="savings-banner" hidden>
       <span class="savings-banner-icon">⚡</span>
       <span id="savings-banner-text"></span>
@@ -947,6 +952,7 @@
       manageBillingLinks.forEach(el => { el.textContent = MANAGE_BILLING_LABEL; });
     }
   }
+  document.getElementById('payment-failed-btn').addEventListener('click', openBillingPortal);
   manageBillingLinks.forEach(el => el.addEventListener('click', (e) => { e.preventDefault(); openBillingPortal(); }));
 
   // ---- Direct "manage on service" links, reused from the main site ----
@@ -1173,6 +1179,8 @@
   // real, server-verified plan check, not something a customer could spoof
   // from the browser.
   let userPlan = 'free';
+  // The last renewal did not go through. The plan stays on while Stripe retries.
+  let paymentFailed = false;
   // True only when THIS account is the one actually paying for Family — not
   // just benefiting from it as an invited member. Only an owner manages
   // the household (invites/removes people); a member's dashboard looks
@@ -1183,9 +1191,10 @@
   async function loadPlan(user){
     const { data, error } = await client
       .from('subscribers')
-      .select('plan')
+      .select('plan, stripe_status')
       .eq('user_id', user.id)
       .maybeSingle();
+    paymentFailed = !!data && (data.stripe_status === 'past_due' || data.stripe_status === 'unpaid');
     const ownPlan = (!error && data && (data.plan === 'pro' || data.plan === 'family')) ? data.plan : 'free';
     isFamilyOwner = ownPlan === 'family';
     userPlan = ownPlan;
@@ -1263,6 +1272,10 @@
     const manageBillingSidebar = document.getElementById('manage-billing-link-sidebar');
     const headerUpgradeLink = document.getElementById('header-upgrade-link');
     const pro = isPro();
+    document.getElementById('payment-failed').hidden = !paymentFailed;
+    document.getElementById('payment-failed-text').textContent = userPlan === 'free'
+      ? 'We couldn’t charge your card, so your plan is off. Update your card to turn it back on.'
+      : 'We couldn’t charge your card for your renewal. Update your card to keep your plan.';
     if (body) body.hidden = !pro;
     if (locked) locked.hidden = pro;
     if (analyzerBody) analyzerBody.hidden = !pro;
@@ -2515,6 +2528,8 @@
       if (window.location.hash === '#subscribe') history.replaceState(null, '', window.location.pathname + window.location.search);
       loadPlanOrClaim(user).then(() => {
         const a = document.getElementById('upgrade-annual-link');
+        // A second subscription would be charged on top of the one being retried.
+        if (paymentFailed) return;
         if (userPlan === 'free' && a && a.getAttribute('href').indexOf('REPLACE_WITH_') !== 0) {
           window.location.href = a.href;
         } else {

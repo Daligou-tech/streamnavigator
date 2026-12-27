@@ -49,6 +49,10 @@
       "schedule": "*/10 * * * *"
     },
     {
+      "path": "/api/end-unpaid-plans",
+      "schedule": "0 12 * * *"
+    },
+    {
       "path": "/api/generate-paid-navigator",
       "schedule": "*/5 * * * *"
     },

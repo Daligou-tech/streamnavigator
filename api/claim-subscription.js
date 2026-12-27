@@ -34,7 +34,7 @@ module.exports = async function handler(req, res) {
     }
 
     const { data: own, error: ownError } = await admin
-      .from('subscribers').select('plan').eq('user_id', user.id).maybeSingle();
+      .from('subscribers').select('plan, stripe_subscription_id').eq('user_id', user.id).maybeSingle();
     if (ownError) throw new Error(ownError.message);
     if (own && own.plan !== 'free') {
       res.status(200).json({ ok: true, claimed: false });
@@ -53,7 +53,10 @@ module.exports = async function handler(req, res) {
     for (const customer of customers) {
       if ((customer.email || '').toLowerCase() !== user.email.toLowerCase()) continue;
       const { data: subscriptions } = await stripe.subscriptions.list({ customer: customer.id, status: 'all', limit: 100 });
-      const subscription = subscriptions.find((s) => KEEPS_ACCESS.includes(s.status));
+      // Not the one this account already had: api/end-unpaid-plans.js closes a
+      // plan that is still past_due in Stripe, and this must not reopen it.
+      const subscription = subscriptions.find((s) => KEEPS_ACCESS.includes(s.status)
+        && s.id !== (own && own.stripe_subscription_id));
       if (!subscription) continue;
 
       // Already unlocking another account, so it is not this one's to take.

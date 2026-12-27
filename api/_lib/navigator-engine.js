@@ -110,8 +110,13 @@ You have no live internet, database, or document-lookup access beyond what is gi
 const REPORT_TOOL = {
   name: 'submit_navigator_report',
   description: 'Submit the structured Navigator report for this submission.',
+  // Without strict, the model sometimes writes the rest of the report as tagged
+  // text inside one field. reportLooksContaminated() then rejects it, and on
+  // Property Tax that happened on every attempt.
+  strict: true,
   input_schema: {
     type: 'object',
+    additionalProperties: false,
     properties: {
       headline: {
         type: 'string',
@@ -130,6 +135,7 @@ const REPORT_TOOL = {
         description: 'Zero to six of the most important numbers in this report, each a short label + value pair. Omit entirely if no numbers are meaningful here, rather than inventing placeholders.',
         items: {
           type: 'object',
+          additionalProperties: false,
           properties: {
             label: { type: 'string' },
             value: { type: 'string' },
@@ -142,6 +148,7 @@ const REPORT_TOOL = {
         description: 'The body of the report, broken into labeled sections appropriate to this specific submission (e.g. what to cancel, what changed, what to ask, warning signs, what is missing, an action checklist). Use as many sections as make sense — do not force a fixed set that does not fit this submission.',
         items: {
           type: 'object',
+          additionalProperties: false,
           properties: {
             icon: { type: 'string', description: 'A single emoji representing this section.' },
             title: { type: 'string' },
@@ -171,7 +178,7 @@ const REPORT_TOOL = {
       },
       closing_title: {
         type: 'string',
-        description: 'Optional title for a final actionable block, e.g. "Ready-to-send email", "Pre-closing checklist", "Next steps". Omit if not applicable to this product.',
+        description: 'Optional title for a final actionable block, e.g. "Ready-to-send email", "Your checklist", "Next steps". Omit if not applicable to this product.',
       },
       closing_body: {
         type: 'string',

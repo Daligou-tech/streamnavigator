@@ -53,6 +53,15 @@ test('the catalogue holds no dollar amounts, percentages or caps', () => {
   }
 });
 
+// A test report sent a customer to "the IRS guidance for residential energy
+// credits" to confirm their childcare credit and their earned income credit.
+test('credits that have nothing to do with energy are not confirmed at the energy guidance', () => {
+  for (const p of CAT.programs) {
+    if (p.authority !== 'federal-tax') continue;
+    assert.match(p.label, /energy|EV charging/i, `${p.id} points at the energy credit guidance`);
+  }
+});
+
 test('every program declares an authority that exists', () => {
   for (const p of CAT.programs) {
     assert.ok(p.authority, `program ${p.id} names no authority — the customer would have nowhere to confirm it`);
