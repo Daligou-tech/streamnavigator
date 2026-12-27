@@ -10,6 +10,7 @@
 
   "authorities": {
     "federal-tax": "the IRS guidance for residential energy credits — ask your tax preparer, or search irs.gov for the residential energy credit guidance for the year the work was finished",
+    "federal-household-tax": "your tax preparer, or irs.gov — search for the credit by the name on this line",
     "federal-vehicle": "the IRS clean vehicle credit guidance, plus the dealer, who must supply a time-of-sale report",
     "federal-benefit": "benefits.gov, or the federal agency that administers the program",
     "state-tax": "your state's department of revenue or taxation",
@@ -235,7 +236,7 @@
       "requiresEvents": ["new-child"],
       "partiallyRefundable": true,
       "confidence": "high",
-      "authority": "federal-tax",
+      "authority": "federal-household-tax",
       "note": "Partly refundable, so unlike the energy credits it can be worth something even in a year with little tax owed."
     },
     {
@@ -248,7 +249,7 @@
       "requiresTaxLiability": true,
       "refundable": false,
       "confidence": "high",
-      "authority": "federal-tax"
+      "authority": "federal-household-tax"
     },
     {
       "id": "fed-earned-income",
@@ -259,7 +260,7 @@
       "refundable": true,
       "incomeBands": ["under-50k", "50-75k"],
       "confidence": "high",
-      "authority": "federal-tax",
+      "authority": "federal-household-tax",
       "note": "Refundable, so it can pay out even with no tax owed. The ceiling depends heavily on household size and on whether there are children."
     },
     {
@@ -272,7 +273,7 @@
       "partiallyRefundable": true,
       "incomeBands": ["under-50k", "50-75k", "75-100k", "100-150k"],
       "confidence": "high",
-      "authority": "federal-tax"
+      "authority": "federal-household-tax"
     },
     {
       "id": "fed-saver",
@@ -290,7 +291,7 @@
       "refundable": false,
       "incomeBands": ["under-50k", "50-75k"],
       "confidence": "check",
-      "authority": "federal-tax"
+      "authority": "federal-household-tax"
     },
     {
       "id": "fed-marketplace",

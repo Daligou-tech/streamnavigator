@@ -171,7 +171,7 @@ const REPORT_TOOL = {
       },
       closing_title: {
         type: 'string',
-        description: 'Optional title for a final actionable block, e.g. "Ready-to-send email", "Pre-closing checklist", "Next steps". Omit if not applicable to this product.',
+        description: 'Optional title for a final actionable block, e.g. "Ready-to-send email", "Your checklist", "Next steps". Omit if not applicable to this product.',
       },
       closing_body: {
         type: 'string',
