@@ -1,15 +1,18 @@
 {
+  "_sold": "A page with sold:false is not for sale: its Stripe link must be OFF, and the check fails if it is on. To sell it again, turn the link on in Stripe and remove the flag in the same sitting, because each fails the deploy gate without the other.",
   "_comment": "Source of truth for what each page SHOULD show. When you change a price, update it HERE FIRST, then update the page, then run: npm run check-prices. Amounts are in cents so they compare cleanly against Stripe's unit_amount.",
   "pages": {
     "buying.html": {
       "label": "Purchase Navigator",
       "expectedPriceCents": 2900,
+      "sold": false,
       "stripeLinkId": "28E00jaosceEcoA93WabK0j",
       "alsoCheckMetaDescription": true
     },
     "closing.html": {
       "label": "Closing Navigator",
       "expectedPriceCents": 5900,
+      "sold": false,
       "stripeLinkId": "28EdR90NS7Yo0FS0xqabK0e",
       "checkoutPage": "closing-scorecard.html",
       "_checkoutPage": "Closing is the only product whose checkout is not on its own page. closing.html sells a FREE scorecard; the customer meets a Stripe button one step later, on /closing-scorecard. Without this the checker looked for a button on closing.html, found none, and failed the whole deploy gate -- so the price on the page and the amount Stripe charges were going unchecked on the one product where they are furthest apart.",
@@ -18,54 +21,64 @@
     "contractor.html": {
       "label": "Contractor Navigator",
       "expectedPriceCents": 4900,
+      "sold": false,
       "stripeLinkId": "cNi14n1RW2E4bkw3JCabK03"
     },
     "government-money.html": {
       "label": "Government Money Finder",
       "expectedPriceCents": 3900,
+      "sold": false,
       "stripeLinkId": "00w14n0NS6UkdsEa80abK08",
       "_price": "Went to $19 and came back the same day, and the reason is the reason landlord holds $149: the audit's lower number was for the UNFIXED product -- a 219-word prompt with no engine, no catalogue and no test -- and docs/GOVERNMENT-MONEY-AUDIT.md section 23 named the conditions under which $39 stands. All three shipped on 2026-09-19: data/government-programs.json (gates and authorities, deliberately no amounts), navigator-government-money-engine.js with the four rules that can only remove a line, and tests/government-money-engine.test.js enumerating every combination of answers a customer can give. The $19 Payment Link was therefore never created and this link never needed replacing."
     },
     "hoa.html": {
       "label": "HOA Navigator",
       "expectedPriceCents": 7900,
+      "sold": false,
       "stripeLinkId": "cNi00jaos92s60cfskabK0d"
     },
     "home-maintenance.html": {
       "label": "Home Maintenance Navigator",
       "expectedPriceCents": 3900,
+      "sold": false,
       "stripeLinkId": "eVqfZh2W0diI4W80xqabK0l"
     },
     "home-savings.html": {
       "label": "Home Savings Navigator",
       "expectedPriceCents": 4900,
+      "sold": false,
       "stripeLinkId": "6oU8wPdAE92sdsE6VOabK05"
     },
     "insurance.html": {
       "label": "Insurance Navigator",
       "expectedPriceCents": 7900,
+      "sold": false,
       "stripeLinkId": "3cI9ATaosfqQ88k7ZSabK0b",
       "_price": "$79 held rather than cut, on the same standard landlord and government-money were held to: docs/INSURANCE-AUDIT.md set three conditions on this price, and all three have now shipped. api/_lib/insurance-extract.js + api/_lib/insurance-audit.js replaced the single ungrounded model call -- the audit's Critical 1 -- with a deterministic extract-then-diff engine that has no 'typical' or 'market' evidence kind anywhere in its vocabulary, closing Critical 2. And the prior policy, previously optional, is now required in both upload zones on the page and by api/navigator-intake.js server-side, closing Critical 3: the comparison this price sells can now actually run on every paid submission. If any of the three regresses, this price no longer stands on the audit's own terms."
     },
     "landlord.html": {
       "label": "Landlord Navigator",
       "expectedPriceCents": 14900,
+      "sold": false,
       "stripeLinkId": "14AdR9548ceE88k6VOabK0a"
     },
     "property-tax.html": {
       "label": "Property Tax Navigator",
       "expectedPriceCents": 7900,
+      "sold": false,
       "stripeLinkId": "eVqcN59ko5QgfAM0xqabK0k",
       "_price": "$99 -> $79 on 2026-09-20 (docs/PROPERTY-TAX-AUDIT.md): the product does less computational work than Insurance and HOA ($79 each, both diff real uploaded documents) and shares its exact no-document, customer-supplied-figures shape with Home Maintenance ($59), so $99 was a 68% premium over its closest mechanical twin with nothing to justify it. New Payment Link plink_1UHuKRH9DnCfGBIZiC82VC6U on price price_1UHuIpH9DnCfGBIZCUUL1B8o, same product (prod_VABIBlcwYuU7oS). The old $99 link is deactivated below, not deleted."
     },
     "rental.html": {
       "label": "Rental Navigator",
       "expectedPriceCents": 14900,
+      "sold": false,
       "stripeLinkId": "4gM14nfIM5QggEQa80abK06"
     },
     "subscriptions.html": {
       "label": "Subscription Navigator",
       "expectedPriceCents": 2900,
+      "sold": false,
       "stripeLinkId": "8x2dR98gk2E4gEQ7ZSabK0m"
     }
   },
@@ -76,7 +89,6 @@
     "_comment": "Payment links that are ACTIVE in Stripe on purpose while no product page in this config points at them. check-prices.js fails on any active link not listed here, because an unexplained sellable link is exactly what this catches: a retired $29 Closing tier stayed active for six days after the product moved to $59, linked from nowhere, and anyone holding the URL could have bought a $59 report for $29. Each entry needs a reason. If you cannot write one, deactivate the link instead.",
     "plink_1U6Ie6H9DnCfGBIZwuRsRcpy": "RETIRED and DEACTIVATED in Stripe on 2026-10-10. Was a monthly tier ($4.99 Pro / $8.99 Family) before the move to a single $19.99/year plan. Kept listed so the checker knows it is deliberate; an inactive link cannot be used to subscribe.",
     "plink_1U6Ie6H9DnCfGBIZpyylQEqI": "RETIRED and DEACTIVATED in Stripe on 2026-10-10. Was a monthly tier ($4.99 Pro / $8.99 Family) before the move to a single $19.99/year plan. Kept listed so the checker knows it is deliberate; an inactive link cannot be used to subscribe.",
-    "plink_1U9r26H9DnCfGBIZb7nwd3OH": "RETIRED -- Subscription Navigator Report, $49 one-time. The product moved to $29 on 2026-09-19 and subscriptions.html no longer links here. This link is DEACTIVATED in Stripe (verified 2026-10-17), so it cannot take a payment. Its former checkout URL is https://buy.stripe.com/4gMaEXbsw2E49co5RKabK07.",
-    "plink_1UP7JQH9DnCfGBIZ27yCvjtU": "NOT SOLD -- StreamNavigator, $19.99/year. Taken off streaming.html and dashboard.html on 2026-12-27. The link is still active in Stripe by decision, and one account is still on the plan. Its checkout URL is https://buy.stripe.com/9B68wP7cgbaA4W81BuabK0n."
+    "plink_1U9r26H9DnCfGBIZb7nwd3OH": "RETIRED -- Subscription Navigator Report, $49 one-time. The product moved to $29 on 2026-09-19 and subscriptions.html no longer links here. This link is DEACTIVATED in Stripe (verified 2026-10-17), so it cannot take a payment. Its former checkout URL is https://buy.stripe.com/4gMaEXbsw2E49co5RKabK07."
   }
 }

@@ -147,6 +147,7 @@
       flagship:['the walking dead','better call saul','interview with the vampire'] },
 
     fubotv: { id:'fubotv', name:'Fubo', source:'fubo.tv', checked:'2026-12-26', canPause:true,
+      extraFee:'Fubo may add a regional sports fee of $12.99 to $16.99 a month, depending on where you live.',
       tiers:[ {id:'sports', name:'Sports Plan', price:null, adFree:false, streams:3},
               {id:'pro', name:'Pro Plan', price:88.99, adFree:false, streams:3} ],
       sports:['nfl','nba','mlb','nhl','college','other_soccer'], kidFriendly:true,
@@ -180,6 +181,10 @@
               {id:'premium', name:'Premium', price:14.99, adFree:true, streams:2} ],
       sports:['nfl'], kidFriendly:false, flagship:[] },
   };
+
+  // The oldest check date. The pages quote this one, so no price is older
+  // than they say.
+  const PRICES_CHECKED_SINCE = Object.values(SERVICES).map((s) => s.checked).filter(Boolean).sort()[0];
 
   const BUNDLES = [
     { id:'disneyhulumax', services:['disney','hulu','max'], price:{ads:21.99, noads:34.99}, name:'Disney+ / Hulu / HBO Max bundle' },
@@ -413,6 +418,11 @@
 
     const evidence = [];
     const undated = tagged.filter((i) => i.airsOn);
+    // One dated show does not settle it: another they watch, with no date yet,
+    // could be back first.
+    const noDate = tagged.filter((i) => i.kind !== 'sport' && !i.currentlyAiring && !i.nextAirDate).map((i) => i.title);
+    const sooner = noDate.length
+      ? ` We have no date for ${noDate.join(' or ')}, which could return sooner and shrink the saving, so check before then.` : '';
     const undatedWhy = undated.length
       ? `${undated[0].title} airs on ${undated[0].airsOn}, and we can't confirm when new episodes reach ${name}.` : '';
 
@@ -546,11 +556,11 @@
           action: 'watch',
           headline: next.approximate ? `Keep ${name} off for now` : `Keep ${name} off until ${prettyDate(next.date)}`,
           why: next.approximate
-            ? `${next.label} ${when}. That is when the season usually starts, not a confirmed date, so check the schedule before you pay again.`
-            : `${next.label} ${when} — that's ${daysBetween(t, next.date)} days away.`,
+            ? `${next.label} ${when}. That is when the season usually starts, not a confirmed date, so check the schedule before you pay again.${sooner}`
+            : `${next.label} ${when} — that's ${daysBetween(t, next.date)} days away.${sooner}`,
           restartDate: restartOn,
           savings: round2(price * cyclesBetween(t, next.date, period)),
-          confidence: next.approximate ? 'medium' : 'high',
+          confidence: next.approximate || sooner ? 'medium' : 'high',
         });
       }
       return Object.assign(base, {
@@ -675,8 +685,8 @@
 
     const whenBack = next
       ? (next.approximate
-        ? `${next.label} ${when}. That is when the season usually starts, not a confirmed date.`
-        : `${next.label} ${when}, so restart ${prettyDateYear(addDays(next.date, -1))}.`)
+        ? `${next.label} ${when}. That is when the season usually starts, not a confirmed date.${sooner}`
+        : `${next.label} ${when}, so restart ${prettyDateYear(addDays(next.date, -1))}.${sooner}`)
       : `Nothing you follow on ${name} has an announced return date yet, so we can't tell you when to come back — and we won't invent a date.`;
 
     const lastOn = evidence.filter((e) => e.lastAired).sort((a, b) => (a.lastAired < b.lastAired ? 1 : -1))[0];
@@ -700,7 +710,7 @@
       // month off is worth another `price`. The UI must say both.
       openEnded: cycles === null,
       monthlyWhileOff: cycles === null ? round2(price) : 0,
-      confidence: next ? (next.approximate ? 'medium' : 'high') : 'medium',
+      confidence: next && !next.approximate && !sooner ? 'high' : 'medium',
     });
   }
 
@@ -936,7 +946,7 @@
   }
 
   return {
-    CATALOG_VERIFIED, PRICING, MONTH_NAMES, SERVICES, BUNDLES, MANAGE_URLS,
+    CATALOG_VERIFIED, PRICES_CHECKED_SINCE, PRICING, MONTH_NAMES, SERVICES, BUNDLES, MANAGE_URLS,
     SPORT_SEASONS, SPORT_LABELS, MIN_PAUSE_DAYS, RESTART_LEAD_DAYS, ACT_WINDOW_DAYS,
     analyze, decide, lookupShow, showHome, confirmOn, manageLink,
     isSportInSeason, nextSeasonStart, nextRenewalFrom, cyclesBetween,

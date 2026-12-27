@@ -477,6 +477,23 @@ test('a show we cannot date never gets its service cancelled', () => {
   assert.strictEqual(off.restartDate, null);
 });
 
+test('one dated show does not confirm a cancellation while another has no date', () => {
+  const items = [show({ title: 'Silo', nextAirDate: '2026-12-08' }), show({ title: 'Severance' })];
+  for (const o of [{ renewalDate: '2026-06-15' }, { status: 'paused' }]) {
+    const d = decide(sub(o), items, JUNE);
+    assert.strictEqual(d.confidence, 'medium');
+    assert.ok(/no date for Severance, which could return sooner/.test(d.why), d.why);
+    assert.strictEqual(decide(sub(o), items.slice(0, 1), JUNE).confidence, 'high');
+  }
+});
+
+test('the pages quote the oldest price check, not the newest', () => {
+  for (const svc of Object.values(SERVICES)) assert.ok(!svc.checked || svc.checked >= E.PRICES_CHECKED_SINCE);
+  for (const f of ['streaming.html', 'dashboard.html']) {
+    assert.ok(fs.readFileSync(path.join(root, f), 'utf8').includes('new Date(PRICES_CHECKED_SINCE'), f);
+  }
+});
+
 test('the fee is the recommended one, and below the defensible ceiling', () => {
   assert.strictEqual(PRICING.annualCents, 1999);
   assert.ok(PRICING.annualCents <= PRICING.maxDefensibleCents);

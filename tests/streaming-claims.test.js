@@ -216,8 +216,6 @@ test('the retired Stripe links are documented as needing deactivation', () => {
   const entries = Object.entries(cfg.unreferencedActiveLinks).filter(([k]) => k !== '_comment');
   assert.ok(entries.length >= 2, 'the old monthly links are no longer listed');
   for (const [id, reason] of entries) {
-    // Its link stays active in Stripe by decision; no page carries it.
-    if (/^NOT SOLD\b/.test(reason)) continue;
     assert.ok(/DEACTIVATED/.test(reason),
       `${id} is unreferenced but its note does not say it must be deactivated in Stripe`);
   }
