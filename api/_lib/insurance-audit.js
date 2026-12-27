@@ -150,8 +150,9 @@ function byDeductibleCategory(list) {
   const map = new Map();
   for (const item of arr(list)) {
     const category = item && item.applies_to;
-    if (!category) continue;
-    if (!map.has(category)) map.set(category, item);
+    if (!category && !isWindHail(item)) continue;
+    const key = isWindHail(item) ? 'wind_hail' : category;
+    if (!map.has(key)) map.set(key, item);
   }
   return map;
 }
@@ -166,6 +167,120 @@ function formKey(s) {
   const text = normalizedLabel(s);
   const m = /^([a-z]{2} \d{2} \d{2}) \d{2} \d{2}\b/.exec(text);
   return m ? m[1] : text;
+}
+
+// Wind and hail have their own deductible on most home policies, usually filed
+// under the same coverage as the ordinary one.
+const isWindHail = (item) => /wind|hail/i.test((item && item.label) || '');
+const deductibleName = (item) => (isWindHail(item) ? 'Wind and hail' : coverageLabel(item.category));
+
+// A percentage deductible is a share of the dwelling limit.
+function deductibleDollars(item, policy) {
+  const amount = num(item && item.amount);
+  if (amount === null || !item.is_percentage) return amount;
+  const dwelling = byCategory(policy.coverages).get('dwelling');
+  const limit = num(dwelling && dwelling.limit);
+  return limit === null || amount > 25 ? null : Math.round(limit * amount) / 100;
+}
+
+// --- the premium, line by line ------------------------------------------------
+
+const signed = (n) => `${n < 0 ? '-' : '+'}${money(Math.abs(n))}`;
+
+// What each printed premium line added to the change. Null unless the lines on
+// both documents add up to their own totals: a missed line would be blamed on
+// the others.
+function premiumChanges(r, p) {
+  const read = (policy) => {
+    const lines = arr(policy && policy.premium_lines).filter((l) => l && num(l.amount) !== null);
+    const total = num(policy && policy.premium_total);
+    if (!lines.length || total === null) return null;
+    if (Math.abs(lines.reduce((t, l) => t + num(l.amount), 0) - total) >= 1) return null;
+    const map = new Map();
+    for (const line of lines) {
+      const text = normalizedLabel(line.label);
+      const form = /^[a-z]{2} \d{2} \d{2}\b/.exec(text);
+      const key = form ? form[0] : text;
+      map.set(key, { label: line.label, amount: num(line.amount) + (map.has(key) ? map.get(key).amount : 0) });
+    }
+    return map;
+  };
+  const [now, before] = [read(r), read(p)];
+  if (!now || !before) return null;
+  return [...new Set([...before.keys(), ...now.keys()])]
+    .map((key) => {
+      const was = before.get(key);
+      const is = now.get(key);
+      return {
+        label: (is || was).label,
+        change: Math.round(((is ? is.amount : 0) - (was ? was.amount : 0)) * 100) / 100,
+        note: !is ? ' (no longer on the renewal)' : !was ? ' (new)' : '',
+      };
+    })
+    .filter((l) => l.change)
+    .sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
+}
+
+// --- a hail claim, last year against this year ----------------------------------
+
+// Round figures for a worked example, always described to the customer as such.
+const EXAMPLE_ROOF = 20000;
+const EXAMPLE_ROOF_LIVES = [20, 30];
+
+function roofClaimFinding(r, p) {
+  const roofAtDepreciatedValue = (policy) => arr(policy.exclusions_endorsements)
+    .some((e) => /actual cash value/i.test(e.label) && /roof|wind|hail/i.test(e.label));
+  const windDeductible = (policy) => {
+    const list = arr(policy.deductibles);
+    return deductibleDollars(list.find(isWindHail) || list.find((d) => /\ball\b/i.test(d.label || '')), policy);
+  };
+  const before = { deductible: windDeductible(p), depreciated: roofAtDepreciatedValue(p) };
+  const now = { deductible: windDeductible(r), depreciated: roofAtDepreciatedValue(r) };
+  if (before.deductible === null || now.deductible === null) return null;
+
+  const installed = num(r.roof_installed_year) || num(p.roof_installed_year);
+  const starts = num((/\b(20\d{2})\b/.exec(r.policy_period_start || '') || [])[1]);
+  const age = installed && starts && starts >= installed ? starts - installed : null;
+  // Without the roof's age only the deductible can be worked out.
+  const pays = (term, life) => {
+    const value = term.depreciated && age !== null ? EXAMPLE_ROOF * Math.max(0, 1 - age / life) : EXAMPLE_ROOF;
+    return Math.round(Math.max(0, value - term.deductible));
+  };
+  const range = (term) => {
+    const [low, high] = EXAMPLE_ROOF_LIVES.map((life) => pays(term, life));
+    return low === high ? `about ${money(low)}` : `about ${money(low)} to ${money(high)}`;
+  };
+  const [lowNow, highNow] = EXAMPLE_ROOF_LIVES.map((life) => pays(now, life));
+  if (highNow >= pays(before, EXAMPLE_ROOF_LIVES[1])) return null;
+
+  const depreciationAdded = now.depreciated && !before.depreciated;
+  const roofCredit = arr(r.premium_lines).find((l) => /roof/i.test(l.label || '') && num(l.amount) < 0);
+  const basis = [
+    `Take a hailstorm that ruins a roof costing ${money(EXAMPLE_ROOF)} to replace. That cost is a round example, not an estimate for your home.`,
+    `Under last year's policy you would get ${range(before)}. Under the renewal you would get ${range(now)}.`,
+    `The wind and hail deductible is ${money(now.deductible)}${now.deductible === before.deductible
+      ? ' in both years' : `, against ${money(before.deductible)} last year`}, so damage below ${money(now.deductible)} pays nothing.`,
+  ];
+  if (now.depreciated && age !== null) {
+    basis.push(`The renewal pays for the roof surface at its depreciated value. Your roof dates from ${installed}, so it is about ${age} years old when the renewal starts. `
+      + `The range assumes the insurer spreads its value over ${EXAMPLE_ROOF_LIVES[0]} to ${EXAMPLE_ROOF_LIVES[1]} years. Your documents do not say what it uses.`);
+  } else if (now.depreciated) {
+    basis.push('The renewal pays for the roof surface at its depreciated value, so the real payment would be lower still. Your documents do not give the roof\'s age.');
+  }
+  if (depreciationAdded && roofCredit) {
+    basis.push(`You still get the ${money(Math.abs(num(roofCredit.amount)))} "${roofCredit.label}", but the cover for that roof was cut.`);
+  }
+  return {
+    checkId: 'ROOF_CLAIM_EXAMPLE',
+    title: `A hail claim on a ${money(EXAMPLE_ROOF)} roof: ${range(before)} last year, ${range(now)} on the renewal`,
+    category: Category.COVERAGE_GAP,
+    evidence: EvidenceKind.INTERNAL_ARITHMETIC,
+    actionability: Actionability.ASK_INSURER,
+    basis: basis.join(' '),
+    recommendedAction: `Ask your insurer ${now.depreciated ? 'how it depreciates a roof, and ' : ''}what it would cost to go back to last year's wind and hail terms.`,
+    dollarImpact: null,
+    detail: { before, now, age, exampleRoof: EXAMPLE_ROOF, renewalPays: [lowNow, highNow] },
+  };
 }
 
 // --- the audit ---------------------------------------------------------------
@@ -305,10 +420,9 @@ function runInsuranceAudit({ renewal, prior_policy: priorPolicy }) {
     for (const [category, priorItem] of priorDed) {
       const renewalItem = renewalDed.get(category);
       if (!renewalItem) continue;
-      const priorAmount = num(priorItem.amount);
-      const renewalAmount = num(renewalItem.amount);
+      const priorAmount = deductibleDollars(priorItem, p);
+      const renewalAmount = deductibleDollars(renewalItem, r);
       if (priorAmount === null || renewalAmount === null) continue;
-      if (priorItem.is_percentage || renewalItem.is_percentage) continue; // not comparable as dollars
       if (renewalAmount > priorAmount) {
         deductibleIncreased.push({ category, priorAmount, renewalAmount, label: renewalItem.label });
       } else if (renewalAmount < priorAmount) {
@@ -325,11 +439,11 @@ function runInsuranceAudit({ renewal, prior_policy: priorPolicy }) {
       const worseDeal = premiumDelta >= 0;
       findings.push({
         checkId: 'DEDUCTIBLE_INCREASED',
-        title: `${coverageLabel(item.category)} deductible increased`,
+        title: `${deductibleName(item)} deductible increased`,
         category: worseDeal ? Category.WORTH_CHALLENGING : Category.WITHIN_NORMS,
         evidence: EvidenceKind.INTERNAL_ARITHMETIC,
         actionability: worseDeal ? Actionability.ASK_INSURER : Actionability.NONE,
-        basis: `The deductible for ${coverageLabel(item.category)} rose from ${money(item.priorAmount)} to ${money(item.renewalAmount)}`
+        basis: `${isWindHail(item) ? 'The wind and hail deductible' : `The deductible for ${coverageLabel(item.category)}`} rose from ${money(item.priorAmount)} to ${money(item.renewalAmount)}`
           + (worseDeal ? ' while the total premium did not fall.' : ', alongside a lower total premium.'),
         recommendedAction: worseDeal
           ? 'Ask your insurer what the deductible increase was for, since it is not offset by a lower premium.'
@@ -342,6 +456,9 @@ function runInsuranceAudit({ renewal, prior_policy: priorPolicy }) {
     skipped.push(CHECK_NAMES.deductibles + (p ? ' (deductible figures were not available on both documents)' : ' (no prior policy was provided)'));
   }
 
+  const roofClaim = p && roofClaimFinding(r, p);
+  if (roofClaim) findings.push(roofClaim);
+
   // --- discounts ---------------------------------------------------------------
 
   let discountsDropped = [];
@@ -350,6 +467,10 @@ function runInsuranceAudit({ renewal, prior_policy: priorPolicy }) {
     const renewalDiscounts = new Set(arr(r.discounts_applied).map(normalizedLabel));
     discountsDropped = arr(p.discounts_applied).filter((d) => !renewalDiscounts.has(normalizedLabel(d)));
     if (discountsDropped.length) {
+      const names = new Set(discountsDropped.map(normalizedLabel));
+      const worth = Math.abs(arr(p.premium_lines)
+        .filter((l) => names.has(normalizedLabel(l.label)))
+        .reduce((total, l) => total + (num(l.amount) || 0), 0));
       findings.push({
         checkId: 'DISCOUNT_DROPPED',
         title: discountsDropped.length === 1
@@ -358,9 +479,10 @@ function runInsuranceAudit({ renewal, prior_policy: priorPolicy }) {
         category: Category.WORTH_CHALLENGING,
         evidence: EvidenceKind.DOCUMENT_TERMS,
         actionability: Actionability.ASK_INSURER,
-        basis: `Your prior policy listed ${discountsDropped.join(', ')} as applied. None of these appear on this renewal.`,
+        basis: `Your prior policy listed ${discountsDropped.join(', ')} as applied. ${discountsDropped.length === 1 ? 'It does not' : 'None of these'} appear on this renewal.`
+          + (worth ? ` ${discountsDropped.length === 1 ? 'It was' : 'Together they were'} worth ${money(worth)}.` : ''),
         recommendedAction: 'Ask your insurer why each discount stopped applying and whether you still qualify.',
-        dollarImpact: null,
+        dollarImpact: worth || null,
         detail: { discountsDropped },
       });
     }
@@ -414,6 +536,31 @@ function runInsuranceAudit({ renewal, prior_policy: priorPolicy }) {
     }
   } else {
     skipped.push(CHECK_NAMES.exclusions_and_endorsements + ' (no schedule of forms was readable on either document)');
+  }
+
+  // The same form in a newer edition was neither added nor dropped, but its
+  // wording may have changed.
+  const edition = (label) => {
+    const m = /^([a-z]{2} \d{2} \d{2}) (\d{2} \d{2})\b/.exec(normalizedLabel(label));
+    return m && { form: m[1].toUpperCase(), edition: m[2] };
+  };
+  const priorEditions = new Map(arr(p && p.exclusions_endorsements)
+    .map((e) => edition(e.label)).filter(Boolean).map((e) => [e.form, e.edition]));
+  const reissued = arr(r.exclusions_endorsements).map((e) => edition(e.label))
+    .filter((e) => e && priorEditions.has(e.form) && priorEditions.get(e.form) !== e.edition);
+  if (reissued.length) {
+    findings.push({
+      checkId: 'FORM_EDITION_CHANGED',
+      title: `${reissued.map((e) => e.form).join(', ')} ${reissued.length === 1 ? 'is' : 'are'} on a newer edition`,
+      category: Category.REQUIRES_DOCUMENTATION,
+      evidence: EvidenceKind.DOCUMENT_TERMS,
+      actionability: Actionability.ASK_INSURER,
+      basis: `${reissued.map((e) => `Form ${e.form} went from edition ${priorEditions.get(e.form)} to ${e.edition}.`).join(' ')} `
+        + 'It was not added or dropped, but its wording may differ. Your documents do not show how.',
+      recommendedAction: 'Ask your insurer for a summary of what the new edition changed.',
+      dollarImpact: null,
+      detail: { reissued },
+    });
   }
 
   // --- the headline premium finding --------------------------------------------
@@ -482,7 +629,7 @@ function runInsuranceAudit({ renewal, prior_policy: priorPolicy }) {
       category: Category.WORTH_CHALLENGING,
       evidence: EvidenceKind.INTERNAL_ARITHMETIC,
       actionability: Actionability.ASK_INSURER,
-      basis: `Your premium changed by ${materialityBasis}, while your ${deductibleIncreased.map((d) => coverageLabel(d.category)).join(', ')} deductible also rose. Neither the documents show more coverage nor a lower deductible to explain the increase.`,
+      basis: `Your premium changed by ${materialityBasis}, while your ${deductibleIncreased.map((d) => deductibleName(d).toLowerCase()).join(', ')} deductible also rose. Neither the documents show more coverage nor a lower deductible to explain the increase.`,
       recommendedAction: 'Ask your insurer directly what accounts for the increase, since you are both paying more and carrying more risk yourself.',
       dollarImpact: premiumDelta,
       detail: { premiumPct, deductibleIncreased },
@@ -510,7 +657,7 @@ function runInsuranceAudit({ renewal, prior_policy: priorPolicy }) {
       actionability: Actionability.NONE,
       basis: `Your premium changed by ${materialityBasis}, while ` + [
         coverageIncreased.length ? `${coverageIncreased.map((c) => `${coverageLabel(c.category)} (${money(c.priorLimit)} → ${money(c.renewalLimit)})`).join(', ')} increased` : null,
-        deductibleDecreased.length ? `${deductibleDecreased.map((d) => coverageLabel(d.category)).join(', ')} deductible decreased` : null,
+        deductibleDecreased.length ? `${deductibleDecreased.map((d) => deductibleName(d).toLowerCase()).join(', ')} deductible decreased` : null,
       ].filter(Boolean).join(' and ') + '.',
       recommendedAction: 'Likely justified by the documents — the increase tracks a change in what you are covered for. Still worth a quick read to confirm the added protection is one you actually want.',
       dollarImpact: premiumDelta,
@@ -528,6 +675,20 @@ function runInsuranceAudit({ renewal, prior_policy: priorPolicy }) {
       dollarImpact: premiumDelta,
       detail: { premiumPct },
     });
+  }
+
+  // The declarations often price each line. Where they do, the report says which
+  // lines moved instead of leaving "the rest of the increase" unexplained.
+  const changes = isMaterial && premiumDelta > 0 ? premiumChanges(r, p) : null;
+  if (changes && changes.length) {
+    const headline = findings[findings.length - 1];
+    headline.basis += ` Line by line, your declarations show: ${changes
+      .map((l) => `${signed(l.change)} ${l.label}${l.note}`).join('; ')}. That adds up to ${signed(premiumDelta)}.`;
+    if (changes[0].change > 0 && headline.category === Category.WORTH_CHALLENGING) {
+      headline.recommendedAction = `Ask your insurer why "${changes[0].label}" added ${money(changes[0].change)}, `
+        + 'the largest part of the increase, and get at least one competing quote on the coverage you had.';
+    }
+    headline.detail.premiumLines = changes;
   }
 
   return {
