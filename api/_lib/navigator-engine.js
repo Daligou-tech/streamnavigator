@@ -29,7 +29,7 @@ const {
   extractEscrowStatement, mergeEscrowStatement,
 } = require('./closing-extract');
 const { checkClosingConsistency } = require('./report-consistency');
-const { runDocumentAudit } = require('./closing-service');
+const { runDocumentAudit, listChecks } = require('./closing-service');
 const { buildEmails } = require('./closing-emails');
 const { todayRule } = require('./today-rule');
 const { reviewDocuments, reviewBlock, mergeFindings, REVIEW_MODEL } = require('./document-review');
@@ -67,6 +67,10 @@ const ANTHROPIC_MODEL = 'claude-sonnet-5';
 
 // Products sold on reading the customer's documents, and who their letters go
 // to. See api/_lib/document-review.js.
+const CLOSING_FOCUS = `This customer is about to sign for a home. As well as the above:
+- Read every item of the contract and of each addendum. Report each promise that must be kept before closing and is not a sum of money, such as a repair, a service visit, a receipt or a document the other side owes: what was promised, by whom, by when, and what the customer should have in hand before signing. Send the ask to the settlement agent.
+- If correcting the problems found would change the cash due at closing, calculate the total correction and the corrected Cash to Close (the printed figure minus the corrections, counting nothing twice), and give both in the answer.`;
+
 const REVIEWED = {
   closing: ['lender', 'settlement'],
   rental: ['servicer', 'manager', 'insurer'],
@@ -962,6 +966,7 @@ async function generateNavigatorReport(submissionId) {
     // nothing verified. api/_lib/report-consistency.js verifies it.
     let closingFindings = null;
     let closingExtraction = null;
+    let closingChecks = null;
     if (submission.product === 'closing') {
       const stored = submission.form_data || {};
       if (!stored.extraction) {
@@ -1059,6 +1064,7 @@ async function generateNavigatorReport(submissionId) {
         contractTerms: stored.contract_terms || null,
       });
       const { skipped, cureNote } = audited;
+      closingChecks = (settled) => listChecks(audited, { loanEstimates, answers: stored.answers }, settled);
       const findings = audited.findings;
 
       if (leIndexes.length && !loanEstimates) {
@@ -1137,6 +1143,7 @@ async function generateNavigatorReport(submissionId) {
         skipped.length
           ? `Checks that could not be run because the required values were missing or unreadable: ${skipped.join(', ')}. Say so plainly rather than implying they passed.`
           : '',
+        'A list of all 28 checks by name with their results is added after your report. Do not write one, and do not state how many checks ran.',
         cureNote || '',
       ].filter(Boolean).join('\n');
     }
@@ -2067,6 +2074,7 @@ Then do what you can. Work only from what is legibly present, flag anything that
         found: auditFindings.filter((f) => (f.severity || f.category) !== 'within_norms'),
         passed: auditFindings.filter((f) => (f.severity || f.category) === 'within_norms'),
         recipients: REVIEWED[submission.product],
+        focus: submission.product === 'closing' ? CLOSING_FOCUS : '',
       });
       review.findings.forEach((f) => { f[`ask${f.recipient[0].toUpperCase()}${f.recipient.slice(1)}`] = true; });
       auditBlock += reviewBlock(review);
@@ -2316,6 +2324,11 @@ Then do what you can. Work only from what is legibly present, flag anything that
         // is the whole lesson of the five times this checker was wrong.
         console.error('[closing] consistency check failed:', err.message);
       }
+    }
+
+    // After the consistency check, which reads the writer's text and not ours.
+    if (closingChecks) {
+      report.sections.push(closingChecks(review.cautions.map((c) => c.finding)));
     }
 
     // Attached after generation, never before: the letters are assembled from

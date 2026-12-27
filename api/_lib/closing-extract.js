@@ -859,13 +859,20 @@ function runClosingAudit(extraction, options = {}) {
   // --- prorations -----------------------------------------------------------
   for (const p of e.prorations || []) {
     if (p.confidence < CONF_THRESHOLD) continue;
-    if (!p.annual_amount || !p.period_start || !p.period_end || !e.closing_date) {
+    // The line itself rarely prints the yearly amount. Page 4 does, for what is
+    // paid from escrow: use it when exactly one entry is the same kind of bill.
+    const kind = [/tax/i, /hoa|association/i].find((re) => re.test(p.label || ''));
+    const yearly = kind ? disb.filter((d) => kind.test(d.item || '')) : [];
+    const fromEscrow = !p.annual_amount && yearly.length === 1;
+    const annualAmount = fromEscrow ? yearly[0].annual_amount : p.annual_amount;
+    if (!annualAmount || !p.period_start || !p.period_end || !e.closing_date) {
       skipped.push(`${p.label} proration`);
       continue;
     }
     findings.push(audit.checkProration({
       label: p.label,
-      annualAmount: p.annual_amount,
+      annualAmount,
+      annualSource: fromEscrow ? `${yearly[0].item} on page 4` : null,
       periodStart: p.period_start,
       periodEnd: p.period_end,
       prorationDate: e.closing_date,

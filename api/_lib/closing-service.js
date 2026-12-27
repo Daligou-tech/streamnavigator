@@ -72,7 +72,7 @@ const CATALOG = [
   { id: 'ARITH_CASH_TO_CLOSE', needs: Needs.CD, group: 'arithmetic',
     label: 'Cash to Close reconciles with the closing cost total' },
   { id: 'LOAN_MATH_PI', needs: Needs.CD, group: 'arithmetic',
-    label: 'Monthly payment amortises the stated loan terms' },
+    label: 'Monthly payment amortizes the stated loan terms' },
   { id: 'LOAN_MATH_APR_FLOOR', needs: Needs.CD, group: 'arithmetic',
     label: 'APR is not below the note rate' },
   { id: 'LOAN_MATH_APR', needs: Needs.CD, group: 'arithmetic',
@@ -134,7 +134,7 @@ const CATALOG = [
 
   // --- needs the purchase contract -----------------------------------------
   { id: 'CONTRACT_RECON', needs: Needs.CONTRACT, group: 'contract',
-    label: 'The CD reflects the price, credits and dates you agreed' },
+    label: 'The CD shows the seller credits your contract promises' },
 ];
 
 const CATALOG_BY_ID = new Map(CATALOG.map((c) => [c.id, c]));
@@ -218,6 +218,7 @@ function runDocumentAudit(input = {}) {
     totalOfPayments: v(lc.total_of_payments),
     statedApr: lc.annual_percentage_rate_pct,
     statedTipPct: lc.total_interest_percentage_pct,
+    prepaidInterest: extraction.prepaid_interest && extraction.prepaid_interest.amount,
     monthlyEscrow: v(esc.monthly_escrow_payment),
     escrowedPropertyCostsYear1: v(esc.escrowed_property_costs_year1),
     pointsLines: (extraction.points_lines || []).map((p) => ({
@@ -532,8 +533,105 @@ function groupCoverage(coverage) {
   return out;
 }
 
+// ---------------------------------------------------------------------------
+// the list of checks printed in the paid report
+// ---------------------------------------------------------------------------
+
+// What the engine calls a check when it reports that it could not run it.
+const SKIPPED_AS = {
+  ARITH_CASH_TO_CLOSE: /^Cash to Close/,
+  LOAN_MATH_PI: /^monthly principal and interest/,
+  LOAN_MATH_APR_FLOOR: /^APR floor/,
+  LOAN_MATH_APR: /^APR recomputation/,
+  LOAN_MATH_FINANCE_CHARGE: /^finance charge/,
+  LOAN_MATH_TOTAL_OF_PAYMENTS: /^total of payments/,
+  LOAN_MATH_AMOUNT_FINANCED: /^amount financed/,
+  LOAN_MATH_TIP: /^total interest percentage/,
+  LOAN_MATH_POINTS: /^discount points/,
+  LOAN_MATH_ESCROW_MONTHLY: /^escrow monthly collection/,
+  PREPAID_INTEREST: /^prepaid interest/,
+  PRORATION: /proration$/,
+};
+
+// These report only a problem, so silence is a pass.
+const SILENT_WHEN_FINE = new Set([
+  'DUPLICATE_CANDIDATE', 'LENDER_FEE_STACKING', 'EXTRACTION_CONFIDENCE', 'DOCUMENT_PROBLEM', 'DOCUMENT_SCOPE',
+  'TRID_TRANSACTION_MISMATCH', 'TRID_ZERO_TOLERANCE', 'TRID_BASELINE_TIMING', 'TRID_BASELINE_CIRCUMSTANCE',
+  'TRID_UNMATCHED_CHARGE',
+]);
+
+const BLOCKED_BY = {
+  [Needs.LE]: 'it needs your Loan Estimate',
+  [Needs.CONTRACT]: 'it needs your purchase contract',
+  [Needs.ANSWERS]: 'it needs the property type',
+  [Needs.OTHER_DOC]: 'it needs your initial escrow account statement, which the lender can give you',
+};
+
+/**
+ * Every check by name with its result, for the report. Built here and not by
+ * the writer, because a list the customer was promised must be complete.
+ *
+ * @param {object}   audited  what runDocumentAudit returned
+ * @param {object}   given    { loanEstimates, answers }
+ * @param {string[]} settled  titles of findings the documents themselves answer
+ */
+function listChecks(audited, { loanEstimates, answers }, settled = []) {
+  const { findings, skipped, coverage } = audited;
+  const singleFamily = (answers || {}).property_type === 'single_family';
+  // Every Loan Estimate was for another loan, so nothing was compared.
+  const notCompared = skipped.some((s) => /^TRID tolerance testing/.test(s));
+
+  const result = (c) => {
+    const own = findings.filter((f) => f.checkId === c.id);
+    const problems = own.filter((f) => ![audit.Severity.WITHIN_NORMS, audit.Severity.INFORMATIONAL].includes(f.severity));
+    const open = problems.filter((f) => !settled.includes(f.title));
+    if (open.length) {
+      return open.every((f) => f.severity === audit.Severity.REQUIRES_DOCUMENTATION)
+        ? ['question', ''] : ['problem', ''];
+    }
+    if (problems.length) return ['passed', 'your documents explain what looked odd'];
+    if (c.id === 'ESCROW_CUSHION' && !own.some((f) => f.severity === audit.Severity.WITHIN_NORMS)) {
+      return ['blocked', BLOCKED_BY[Needs.OTHER_DOC]];
+    }
+    if (own.length) return ['passed', ''];
+    if (c.status === 'needs_document') return ['blocked', BLOCKED_BY[c.needs]];
+    if (c.notApplicableReason) return ['none', c.notApplicableReason.replace(/\.$/, '').replace(/^[A-Z]/, (l) => l.toLowerCase())];
+    if (c.id.startsWith('PROPERTY_TYPE')) {
+      return (c.id === 'PROPERTY_TYPE_HOA_MISMATCH') === singleFamily
+        ? ['passed', ''] : ['none', 'it is for another type of property'];
+    }
+    if (notCompared && c.needs === Needs.LE) return ['blocked', 'the Loan Estimate is for a different loan'];
+    if (c.id.startsWith('TRID_BASELINE') && loanEstimates.length < 2) return ['none', 'you sent one Loan Estimate'];
+    if (SILENT_WHEN_FINE.has(c.id)) return ['passed', ''];
+    if (SKIPPED_AS[c.id] && skipped.some((s) => SKIPPED_AS[c.id].test(s))) {
+      return ['blocked', (/\((.*)\)$/.exec(skipped.find((s) => SKIPPED_AS[c.id].test(s))) || [])[1] || 'a figure it needs was not readable'];
+    }
+    return ['none', 'there is nothing of this kind on your documents'];
+  };
+
+  const results = coverage.map((c) => [c.label, ...result(c)]);
+  const lines = (status, title) => {
+    const byReason = new Map();
+    results.filter(([, s]) => s === status)
+      .forEach(([label, , why]) => byReason.set(why, (byReason.get(why) || []).concat(label)));
+    return [...byReason].map(([why, labels]) => `${title}${why ? `, because ${why}` : ''} (${labels.length}): ${labels.join('; ')}.`);
+  };
+  return {
+    icon: '📋',
+    title: `All ${results.length} checks, by name`,
+    items: [
+      ...lines('problem', 'Found a problem, explained above'),
+      ...lines('question', 'Raised a question'),
+      ...lines('passed', 'Passed'),
+      ...lines('blocked', 'Could not be checked'),
+      ...lines('none', 'Did not apply'),
+    ],
+  };
+}
+
 module.exports = {
   runDocumentAudit,
+  listChecks,
   CATALOG,
   CATALOG_BY_ID,
   Needs,

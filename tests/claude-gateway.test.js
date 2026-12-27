@@ -146,8 +146,8 @@ test('through the gateway only products that have been tested there take orders'
 
 test('orders stop while there is still credit for the reports already paid for', async () => {
   for (const [value, want] of [
-    ['5.00', { ok: true }],
-    ['4.99', { ok: false, reason: 'gateway_low' }],
+    ['3.00', { ok: true }],
+    ['2.99', { ok: false, reason: 'gateway_low' }],
     ['-0.10', { ok: false, reason: 'gateway_low' }],
     [undefined, { ok: false, reason: 'gateway_unread', unverified: true }],
   ]) {
