@@ -190,6 +190,17 @@ test('what the documents leave out is named, with what to ask for', () => {
   assert.doesNotMatch(scoreRisk(r, NOW).basis, /inspection|structural reserve study/, 'missing is not overdue');
 });
 
+test('a failed inspection names the lender rule, and one done late says so', () => {
+  const text = (over) => entry(report({ building: { year_built: 1994, ...over } }), /inspection/);
+  const failed = text({ inspection: { status: 'Repairs required', date: 'September 15, 2026', detail: '', repair_deadline: '' } });
+  assert.match(failed.text.join(' '), /no later than the end of 2025 under state law\. A county or city can set an earlier date/);
+  assert.match(failed.text.join(' '), /dated after that/);
+  assert.match(failed.text.join(' '), /Fannie Mae.*\$10,000 a unit/);
+  assert.equal(failed.sources.length, 2);
+  const passed = text({ inspection: { status: 'No further work required', date: '2024', detail: '', repair_deadline: '' } });
+  assert.doesNotMatch(passed.text.join(' '), /dated after that|Fannie Mae/);
+});
+
 test('a failed or overdue inspection scores High, in any state for a failed one', () => {
   const strong = { pools: [pool('Reserves', 900000, 1000000)], reserves: { recommended_contributions: [600000] } };
   const scored = (building, now = NOW) => {
@@ -238,8 +249,9 @@ test('a report written before pools existed is left alone', () => {
 test('the free check gives the same figures under the names its page reads', () => {
   const { scorecardFigures } = require('../api/hoa-scorecard').__internal;
   const { reserve_health: rh } = report();
-  const sc = scorecardFigures({ ...rh, headline: '{{percent_funded}} funded', unit_count: 100, largest_project: { name: 'Roof', year: '2029', cost: 900000 } });
-  assert.equal(sc.headline, '27% funded');
+  const sc = scorecardFigures({ ...rh, unit_count: 100, largest_project: { name: 'Roof', year: '2029', cost: 900000 } });
+  assert.match(sc.headline, /^The reserves are 27% funded\. .*Roof at \$900,000, planned for 2029/);
+  assert.match(sc.headline, /haven't seen a structural inspection or the board minutes/, 'two documents never say no work is due');
   assert.equal(sc.band, 'Weak');
   assert.equal(sc.largest_project.per_unit, '$9,000');
   assert.match(sc.funding_gap, /\$600,000 a year and the study recommends \$900,000: \$300,000 a year short/);

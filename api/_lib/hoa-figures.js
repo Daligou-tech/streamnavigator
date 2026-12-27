@@ -237,6 +237,7 @@ function reserveTest(contributed, budget) {
 // (structural integrity reserve studies, SIRS). Both cover condominium and
 // cooperative buildings of three or more habitable stories.
 const MILESTONE_LAW = { label: 'Florida Statutes s. 553.899', url: 'https://m.flsenate.gov/Statutes/553.899' };
+const INELIGIBLE = { label: 'Fannie Mae Selling Guide B4-2.1-03', url: 'https://selling-guide.fanniemae.com/sel/b4-2.1-03/ineligible-projects' };
 const SIRS_LAW = { label: 'Florida Statutes s. 718.112(2)(g)', url: 'https://www.flsenate.gov/Laws/Statutes/2026/718.112' };
 const RESALE_LAW = { label: 'Florida Statutes s. 718.503(2)', url: 'https://www.flsenate.gov/Laws/Statutes/2026/718.503' };
 
@@ -355,9 +356,14 @@ function inspectionEntry(b, applies, now) {
   else if (florida) {
     law = 'Florida requires one for condo and co-op buildings of three or more habitable stories by the end of the year they turn 30 (25 in some areas), then every 10 years.'
       + (late ? ' A local building department can extend the date.' : '')
-      + (due ? ` Built in ${b.year_built}, this building's first deadline is the end of ${due}.` : ' The documents do not give the year this building was completed.')
+      + (due ? ` Built in ${b.year_built}, this building's first inspection was due no later than the end of ${due} under state law. A county or city can set an earlier date.` : ' The documents do not give the year this building was completed.')
       + (applies === null ? ' The documents do not settle whether this building is covered.' : '');
   }
+  // The year of the inspection itself, so one done after its deadline is not
+  // left looking punctual.
+  const doneIn = Number((String(i.date).match(/\b(?:19|20)\d\d\b/) || [])[0]);
+  if (florida && applies !== false && due && doneIn > due) law += ' The inspection in your documents is dated after that.';
+  const repairs = i.status === 'Repairs required';
   return {
     title: `${florida ? 'Milestone inspection' : 'Structural inspection'}: ${late ? 'Overdue' : i.status || 'Not in the documents'}`,
     rows: rows([['Date', i.date], ['Repair deadline', repairDeadline(i)],
@@ -365,9 +371,10 @@ function inspectionEntry(b, applies, now) {
         ? 'The full inspection report, the repair contract, and how the repairs will be paid for'
         : absent || i.status === 'Under way' || i.status === 'Stated as not done' ? 'The latest inspection report, or its summary, and the date the next one is due' : '']]),
     text: [i.detail, law,
-      florida && !i.repair_deadline && /^(Phase two|Repairs)/.test(i.status) ? 'After a phase two report, Florida requires repairs to start within 365 days.' : ''].filter(Boolean),
+      florida && !i.repair_deadline && /^(Phase two|Repairs)/.test(i.status) ? 'After a phase two report, Florida requires repairs to start within 365 days.' : '',
+      repairs ? 'Fannie Mae does not accept a project whose inspection shows critical repairs that have not been made, or one with unfunded repairs of more than $10,000 a unit that should be done within 12 months. Ask your lender now whether these repairs count.' : ''].filter(Boolean),
     asks: /inspection/i,
-    citations: list(i.citations), pinpoint: i.pinpoint, sources: florida ? [MILESTONE_LAW] : [],
+    citations: list(i.citations), pinpoint: i.pinpoint, sources: [florida && MILESTONE_LAW, repairs && INELIGIBLE].filter(Boolean),
   };
 }
 
@@ -375,6 +382,9 @@ function reservesEntry(report, pos, figures) {
   const rh = report.reserve_health;
   const units = known((report.risk_signals || {}).unit_count) ? report.risk_signals.unit_count : 0;
   const each = (total) => (units > 0 && total > 0 ? usd(total / units) : '');
+  const shortfalls = rows([
+    ['Reserve shortfall', figures.reserve_shortfall],
+  ].filter(([, v]) => v !== '$0'));
   const perUnit = rows([
     ['Reserve shortfall per unit', figures.reserve_shortfall_per_unit],
     ...(pos.pools.length > 1 ? pos.pools.filter((p) => p.balance !== null && p.fully !== null)
@@ -387,7 +397,7 @@ function reservesEntry(report, pos, figures) {
     title: 'Reserves and cost per unit',
     rows: rows([
       ['Percent funded', rh.percent_funded], ['Reserve balance', rh.reserve_balance],
-      ['Fully funded balance', rh.fully_funded_balance], ...rh.pool_rows,
+      ['Fully funded balance', rh.fully_funded_balance], ...shortfalls, ...rh.pool_rows,
       ['Contributed each year', rh.annual_contribution], ['Study recommends each year', rh.recommended_contribution],
       ['Units', units ? units.toLocaleString('en-US') : ''], ...perUnit,
       ['Not in your documents', missing.join(', or ')],

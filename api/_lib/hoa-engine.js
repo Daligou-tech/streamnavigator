@@ -289,6 +289,7 @@ Rules for this pass:
 
 - Every figure must appear in one of the per-document analyses or the evidence table, or be one of the placeholders above.
 - If the documents needed for a comparison were never provided, say so plainly instead of reasoning as though you had them.
+- When a finding says what the board decided, discussed or left undecided, cite the minutes for it, as well as anything else it rests on.
 - Every entry in "findings" must cite evidence by index using evidence_ids. Use the indices from the EVIDENCE TABLE exactly. Never invent an index, and never write a page number into any text field — page numbers are attached automatically from the evidence table.
 - Every finding also needs a "pinpoint": the one line or phrase from its cited evidence that most directly supports it. An evidence item is often a whole page of a financial statement, and a customer cannot verify a claim against a wall of text — the pinpoint is what they actually read. Copy it exactly as it appears in the evidence text. It is checked character-for-character against the source and dropped if it does not match, so do not paraphrase, do not tidy the spacing, and do not stitch together text from two different places. If no single short excerpt captures the finding, use an empty string.
 - Order findings by how much they should matter to a buyer deciding whether to waive their contingency, most important first.

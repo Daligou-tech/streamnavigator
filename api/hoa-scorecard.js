@@ -109,10 +109,6 @@ const SCORECARD_TOOL = {
     type: 'object',
     additionalProperties: false,
     properties: {
-      headline: {
-        type: 'string',
-        description: 'One sentence a homebuyer would understand, stating the single most important thing these two documents show. No jargon.',
-      },
       ...reserveFields({ cited: false }),
       unit_count: { type: 'number', description: 'Units in the association, as printed, or -1.' },
       largest_project: {
@@ -174,7 +170,7 @@ const SCORECARD_TOOL = {
       },
     },
     required: [
-      'headline', ...Object.keys(reserveFields({ cited: false })), 'unit_count', 'largest_project',
+      ...Object.keys(reserveFields({ cited: false })), 'unit_count', 'largest_project',
       'top_concern', 'further_concern_count', 'quote', 'open_questions',
     ],
   },
@@ -194,7 +190,9 @@ Copy out the reserve position: what each reserve pool holds and its fully funded
 
 ${NO_ARITHMETIC}
 
-In the headline and the concern, write {{percent_funded}}, {{contribution_shortfall}} or {{largest_job_per_unit}} where you need one of those figures and the documents give what is behind it. Our code puts the number in.
+In the concern, write {{percent_funded}}, {{contribution_shortfall}} or {{largest_job_per_unit}} where you need one of those figures and the documents give what is behind it. Our code puts the number in.
+
+You have seen two documents, not the building. Say what the study schedules, never that no major work is due: an inspection or the board minutes may say otherwise, and you have not seen either.
 
 Then name the single most important concern these two documents show, and count honestly how many further concerns you can see. That count is shown to the customer as a number only.
 
@@ -224,6 +222,16 @@ function scorecardFigures(sc) {
   const job = sc.largest_project || {};
   figures.largest_job_per_unit = job.cost > 0 && units ? usd(job.cost / units) : '';
   fillPlaceholders(sc, figures);
+
+  // Written here, because a model given only a study and a budget once told a
+  // buyer that no major work was due, while the inspection it had not seen
+  // ordered $1,440,000 of repairs.
+  const cost = job.cost > 0 ? ` at ${usd(job.cost)}` : '';
+  sc.headline = [
+    pos.percent === null ? "These documents don't say how well funded the reserves are." : `The reserves are ${pct(pos.percent)} funded.`,
+    job.name && `The largest job these documents list is ${job.name}${cost}${job.year ? `, planned for ${job.year}` : ''}.`,
+    "We haven't seen a structural inspection or the board minutes, which can show work that isn't listed here.",
+  ].filter(Boolean).join(' ');
 
   const weak = pos.weakest && pos.weakest.percent < 30 ? pos.weakest : null;
   sc.band = pos.percent === null && !weak ? 'Cannot assess'
