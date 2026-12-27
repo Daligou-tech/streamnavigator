@@ -191,7 +191,11 @@ test('what the documents leave out is named, with what to ask for', () => {
 });
 
 test('a failed inspection names the lender rule, and one done late says so', () => {
-  const text = (over) => entry(report({ building: { year_built: 1994, ...over } }), /inspection/);
+  const text = (over) => {
+    const r = report({ building: { year_built: 1994, ...over } });
+    applyHoaFigures(r, NOW);
+    return entry(r, /inspection/);
+  };
   const failed = text({ inspection: { status: 'Repairs required', date: 'September 15, 2026', detail: '', repair_deadline: '' } });
   assert.match(failed.text.join(' '), /no later than the end of 2025 under state law\. A county or city can set an earlier date/);
   assert.match(failed.text.join(' '), /dated after that/);
