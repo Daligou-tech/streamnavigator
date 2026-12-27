@@ -43,11 +43,15 @@ test('a problem the audit already has at the same figure is not told twice', () 
   const found = [{ title: 'known', dollarImpact: 236.5 }, { title: 'other', dollarImpact: 900 }];
   const r = settle(raw({ findings: [finding({ repeats: 'known' }), finding({ repeats: 'other', title: 'kept' }), finding({ title: 'new' })] }), found);
   assert.deepEqual(r.findings.map((f) => f.title), ['kept', 'new']);
+
+  const unpriced = [{ title: 'rate went up', dollarImpact: null }];
+  const priced = settle(raw({ findings: [finding({ repeats: 'rate went up', title: 'priced' })] }), unpriced);
+  assert.deepEqual(mergeFindings(unpriced, priced).map((f) => f.title), ['priced']);
 });
 
-test('high findings lead, and only a finding without money can be explained away', () => {
-  const review = settle(raw({ findings: [finding({ title: 'small', importance: 'normal' }), finding({ title: 'big' })], cautions: [{ finding: 'soft', what_the_documents_say: 'x' }, { finding: 'hard', what_the_documents_say: 'x' }] }));
-  const audited = [{ title: 'soft', dollarImpact: null }, { title: 'hard', dollarImpact: 300 }];
+test('high findings lead, and only a question can be explained away', () => {
+  const review = settle(raw({ findings: [finding({ title: 'small', importance: 'normal' }), finding({ title: 'big' })], cautions: [{ finding: 'soft', what_the_documents_say: 'x' }, { finding: 'hard', what_the_documents_say: 'x' }, { finding: 'asked', what_the_documents_say: 'x' }] }));
+  const audited = [{ title: 'soft', dollarImpact: null }, { title: 'hard', dollarImpact: 300 }, { title: 'asked', dollarImpact: 500, severity: 'requires_documentation' }];
   assert.deepEqual(mergeFindings(audited, review).map((f) => f.title), ['big', 'hard', 'small']);
   assert.match(reviewBlock(review), /overcharged by \$236\.50/);
 });

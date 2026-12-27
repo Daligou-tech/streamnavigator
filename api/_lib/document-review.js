@@ -56,7 +56,7 @@ const reviewTool = (recipients) => ({
     },
     cautions: {
       type: 'array',
-      description: 'Findings of the audit that the documents contradict or explain away.',
+      description: 'Findings of the audit that the documents contradict, explain away, or already answer.',
       items: object({ finding: strings('The title of the audit finding, copied exactly.'), what_the_documents_say: strings('Why it is wrong or harmless, quoting the document.') }),
     },
   }),
@@ -75,6 +75,7 @@ Read for:
 Rules:
 - Only what these documents show. Quote the exact line for every finding, from each document it depends on.
 - Do not repeat what the audit already found, unless it missed the main point of it.
+- A check that passed has been worked out to the cent. Do not report its subject as a problem or ask anyone about it.
 - Say when a difference is allowed or harmless rather than reporting it as a problem. A wrong accusation costs the customer more than a missed one.
 - Do not state a law, a market price or a typical cost. You may say what the documents themselves say about them.
 - You may not do arithmetic in the text. Put each calculation in calculations and write {id} where its result belongs. Figures printed in a document are written as printed.
@@ -147,6 +148,7 @@ function settle(raw, found = []) {
   };
 
   const findings = [];
+  const replaced = [];
   for (const f of raw.findings) {
     const [title, basis, recommendedAction, ask] = [f.title, f.explanation, f.action, f.ask].map(fill);
     const quoted = f.quotes.some((q) => q.text.trim());
@@ -158,6 +160,8 @@ function settle(raw, found = []) {
     const dollarImpact = amount && amount.unit === 'usd' ? Math.round(Math.abs(amount.value) * 100) / 100 : null;
     const known = found.find((a) => a.title === f.repeats);
     if (known && (dollarImpact === null || Math.abs(dollarImpact - known.dollarImpact) < 1)) continue;
+    // The audit saw the problem but not what it costs, so this one stands.
+    if (known && !known.dollarImpact) replaced.push(known.title);
     findings.push({
       checkId: 'DOCUMENT_REVIEW',
       title,
@@ -171,12 +175,13 @@ function settle(raw, found = []) {
     });
   }
   findings.sort((a, b) => (a.importance === 'high' ? 0 : 1) - (b.importance === 'high' ? 0 : 1));
-  return { answer: fill(raw.answer) || '', findings, cautions: raw.cautions };
+  return { answer: fill(raw.answer) || '', findings, cautions: raw.cautions, replaced };
 }
 
 // `recipients` are the people the product drafts letters to. Two attempts, then
 // it throws: a report without this step is missing what the customer paid for.
-async function reviewDocuments(apiKey, contentBlocks, { found, recipients }, fetchImpl = claudeFetch) {
+async function reviewDocuments(apiKey, contentBlocks, { found, passed = [], recipients }, fetchImpl = claudeFetch) {
+  const told = (f) => ({ title: f.title, basis: f.basis });
   let lastError;
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     const response = await fetchImpl('https://api.anthropic.com/v1/messages', {
@@ -190,7 +195,8 @@ async function reviewDocuments(apiKey, contentBlocks, { found, recipients }, fet
         tools: [reviewTool(recipients)],
         messages: [{ role: 'user', content: contentBlocks.concat({
           type: 'text',
-          text: `WHAT THE AUDIT ALREADY FOUND:\n${JSON.stringify(found.map((f) => ({ title: f.title, basis: f.basis })), null, 1)}`,
+          text: `WHAT THE AUDIT ALREADY FOUND:\n${JSON.stringify(found.map(told), null, 1)}`
+            + `\n\nCHECKS THAT PASSED:\n${JSON.stringify(passed.map(told), null, 1)}`,
         }) }],
       }),
     });
@@ -230,10 +236,11 @@ function reviewBlock(review) {
 
 // The audit's findings and the review's as one list, in the order a reader
 // should meet them. A finding the documents explain away is dropped, unless it
-// carries money: arithmetic is not overruled by a reading.
+// rests on arithmetic, which is not overruled by a reading.
 function mergeFindings(audited, review) {
   const answered = new Set(review.cautions.map((c) => c.finding));
-  const kept = audited.filter((f) => f.dollarImpact || !answered.has(f.title));
+  const question = (f) => !f.dollarImpact || f.severity === 'requires_documentation';
+  const kept = audited.filter((f) => !review.replaced.includes(f.title) && !(question(f) && answered.has(f.title)));
   return review.findings.filter((f) => f.importance === 'high')
     .concat(kept, review.findings.filter((f) => f.importance !== 'high'));
 }
