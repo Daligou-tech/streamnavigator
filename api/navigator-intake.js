@@ -77,7 +77,7 @@ module.exports = async function handler(req, res) {
   }
 
   // Don't send anyone to checkout for a report we cannot write right now.
-  const health = await canTakePaidWork();
+  const health = await canTakePaidWork(product);
   if (!health.ok) {
     res.status(503).json({ ok: false, error: 'Reports are temporarily unavailable. You have not been charged — please try again later.' });
     return;

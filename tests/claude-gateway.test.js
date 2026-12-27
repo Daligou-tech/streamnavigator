@@ -18,9 +18,11 @@ const init = () => ({
   headers: { 'content-type': 'application/json', 'x-api-key': 'old-key', 'anthropic-version': '2023-06-01' },
   body: JSON.stringify({ model: 'claude-sonnet-5', max_tokens: 1, messages: [] }),
 });
-const reply = (status, body) => async () => ({ ok: status < 300, status, text: async () => body });
+const reply = (status, body) => async () => ({ ok: status < 300, status, text: async () => body, json: async () => JSON.parse(body) });
+const balance = (value) => reply(200, JSON.stringify({ balance: value }));
 
 process.env.ANTHROPIC_API_KEY = 'old-key';
+health.GATEWAY_READY.push('test');
 test.beforeEach(() => {
   process.env.CLAUDE_VIA = 'gateway';
   claude._setGetToken(async () => 'site-token');
@@ -126,24 +128,55 @@ test('documents go inside the request, because the gateway has no file store', a
 test('no credit, a spent budget or a refused sign-in closes checkout', async () => {
   for (const [status, reason] of [[402, 'gateway_billing'], [403, 'gateway_billing'], [401, 'gateway_auth']]) {
     health._setFetch(reply(status, '{}'));
-    assert.deepEqual(await health.canTakePaidWork(), { ok: false, reason });
+    assert.deepEqual(await health.canTakePaidWork('test'), { ok: false, reason });
   }
   health._setFetch(reply(529, 'overloaded'));
-  assert.equal((await health.canTakePaidWork()).ok, true);
+  assert.equal((await health.canTakePaidWork('test')).ok, true);
+});
+
+test('through the gateway only products that have been tested there take orders', async () => {
+  const { ALLOWED_PRODUCTS } = require('../api/_lib/supabaseAdmin');
+  health._setFetch(balance('18.70'));
+  assert.deepEqual(await health.canTakePaidWork('test'), { ok: true });
+  assert.deepEqual(await health.canTakePaidWork('hoa'), { ok: false, reason: 'not_ready' });
+  assert.deepEqual(health.GATEWAY_READY.filter((p) => p !== 'test' && !ALLOWED_PRODUCTS.includes(p)), []);
+  delete process.env.CLAUDE_VIA;
+  assert.deepEqual(await health.canTakePaidWork('hoa'), { ok: true });
+});
+
+test('orders stop while there is still credit for the reports already paid for', async () => {
+  for (const [value, want] of [
+    ['5.00', { ok: true }],
+    ['4.99', { ok: false, reason: 'gateway_low' }],
+    ['-0.10', { ok: false, reason: 'gateway_low' }],
+    [undefined, { ok: false, reason: 'gateway_unread', unverified: true }],
+  ]) {
+    health._setFetch(balance(value));
+    assert.deepEqual(await health.canTakePaidWork('test'), want, value);
+  }
+  const asked = [];
+  health._setFetch(async (url, i) => {
+    asked.push(url);
+    if (url === GATEWAY) return reply(200, '{}')();
+    assert.equal(i.headers.authorization, 'Bearer site-token');
+    return reply(500, 'down')();
+  });
+  assert.equal((await health.canTakePaidWork('test')).ok, false);
+  assert.deepEqual(asked, [GATEWAY, 'https://ai-gateway.vercel.sh/v1/credits']);
 });
 
 test('the gateway is checked even where no Anthropic key is set', async () => {
   delete process.env.ANTHROPIC_API_KEY;
   try {
     health._setFetch(reply(402, '{}'));
-    assert.equal((await health.canTakePaidWork()).ok, false);
+    assert.equal((await health.canTakePaidWork('test')).ok, false);
   } finally { process.env.ANTHROPIC_API_KEY = 'old-key'; }
 });
 
 test('a missing identity token closes checkout instead of looking like a network error', async () => {
   claude._setGetToken(async () => { throw new Error('no token'); });
   health._setFetch(async (_, i) => reply(i.headers.get('authorization').trim() === 'Bearer' ? 401 : 200, '{}')());
-  assert.deepEqual(await health.canTakePaidWork(), { ok: false, reason: 'gateway_auth' });
+  assert.deepEqual(await health.canTakePaidWork('test'), { ok: false, reason: 'gateway_auth' });
 });
 
 test('running out of gateway credit mid-report waits rather than refunds', () => {
@@ -157,10 +190,12 @@ test('the owner is told how to fix each gateway outage', async () => {
   const texts = [];
   global.fetch = async (_, i) => { texts.push(JSON.parse(i.body).text); return { ok: true }; };
   try {
-    for (const reason of ['gateway_billing', 'gateway_auth']) assert.equal(await sendOutageAlert({ reason, since: 'now' }), true);
+    for (const reason of ['gateway_billing', 'gateway_auth', 'gateway_low']) assert.equal(await sendOutageAlert({ reason, since: 'now' }), true);
   } finally { global.fetch = realFetch; }
   assert.match(texts[0], /add credit/);
   assert.match(texts[1], /OIDC/);
+  assert.match(texts[2], /kept for reports already paid for/);
+  assert.doesNotMatch(texts[2], /No report can be written/);
 });
 
 test('no engine calls Anthropic around the switch', () => {

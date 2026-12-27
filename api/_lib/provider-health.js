@@ -26,7 +26,7 @@ const BILLING_PATTERNS = [
   /insufficient (?:quota|credit|funds)/i,
 ];
 
-const { claudeFetch, viaGateway } = require('./claude');
+const { claudeFetch, gatewayBalance, viaGateway } = require('./claude');
 
 const HEALTHY_TTL_MS = 10 * 60 * 1000;
 const UNHEALTHY_TTL_MS = 2 * 60 * 1000;
@@ -38,6 +38,22 @@ let fetchImpl = (...args) => fetch(...args);
 // For tests.
 function _setFetch(fn) { fetchImpl = fn; cache = null; }
 
+// The gateway's credit is prepaid and nothing tops it up, so new orders stop
+// while enough is left to write the reports already paid for. A balance that
+// cannot be read stops them too, but `unverified` keeps it from being emailed
+// to the owner as an outage.
+const RESERVE_USD = 5;
+
+async function creditLeft() {
+  try {
+    const balance = await gatewayBalance(fetchImpl);
+    return balance >= RESERVE_USD ? { ok: true } : { ok: false, reason: 'gateway_low' };
+  } catch (err) {
+    console.warn(`[provider-health] ${err.message}`);
+    return { ok: false, reason: 'gateway_unread', unverified: true };
+  }
+}
+
 async function probe() {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key && !viaGateway()) return { ok: true, unverified: true };
@@ -48,7 +64,7 @@ async function probe() {
       body: JSON.stringify({ model: PROBE_MODEL, max_tokens: 1, messages: [{ role: 'user', content: 'ok' }] }),
       signal: AbortSignal.timeout(5000),
     }, fetchImpl);
-    if (r.ok) return { ok: true };
+    if (r.ok) return viaGateway() ? creditLeft() : { ok: true };
     if (viaGateway()) {
       console.warn(`[provider-health] gateway refused ${r.status}: ${(await r.text().catch(() => '')).slice(0, 300)}`);
       // 402 is no credit or a spent budget; 403 is a team not cleared to buy
@@ -67,11 +83,16 @@ async function probe() {
   }
 }
 
-async function canTakePaidWork() {
+// Through the gateway a product takes orders only once a test report of its own
+// has come out right there, so a working connection does not open all of them.
+const GATEWAY_READY = [];
+
+async function canTakePaidWork(product) {
+  if (viaGateway() && !GATEWAY_READY.includes(product)) return { ok: false, reason: 'not_ready' };
   if (cache && Date.now() < cache.until) return cache.result;
   const result = await probe();
   cache = { result, until: Date.now() + (result.ok ? HEALTHY_TTL_MS : UNHEALTHY_TTL_MS) };
   return result;
 }
 
-module.exports = { canTakePaidWork, probe, _setFetch, BILLING_PATTERNS };
+module.exports = { canTakePaidWork, GATEWAY_READY, RESERVE_USD, probe, _setFetch, BILLING_PATTERNS };
