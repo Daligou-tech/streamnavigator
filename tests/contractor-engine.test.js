@@ -129,7 +129,7 @@ const EXTRACTION = pressuredHvac();
 const OPENING = {
   headline: 'Four things to settle before you sign.',
   summary: 'Twenty-nine of thirty-two checks ran. The deposit is $3,000 over the California cap.',
-  do_first: ['Pay no more than $1,000 at signing.', 'Ask which labour figure is right.'],
+  do_first: ['Pay no more than $1,000 at signing.', 'Ask which labor figure is right.'],
 };
 
 test.afterEach(() => { uninstall(); delete global.fetch; });

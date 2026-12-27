@@ -119,7 +119,7 @@ function checkMonthlyPI(opts = {}) {
       expected,
       variance,
       basis: `${toDollars(toCents(loanAmount))} at ${annualRatePct}% over ${termMonths} months `
-        + `amortises to ${toDollars(toCents(expected))} per month. The disclosure states `
+        + `amortizes to ${toDollars(toCents(expected))} per month. The disclosure states `
         + `${toDollars(toCents(statedPI))}.`,
     });
   }
@@ -135,12 +135,12 @@ function checkMonthlyPI(opts = {}) {
     expected,
     variance,
     basis: `${toDollars(toCents(loanAmount))} at ${annualRatePct}% over ${termMonths} months `
-      + `amortises to ${toDollars(toCents(expected))} per month. The disclosure states `
+      + `amortizes to ${toDollars(toCents(expected))} per month. The disclosure states `
       + `${toDollars(toCents(statedPI))}, a difference of ${toDollars(toCents(Math.abs(variance)))}.`,
     whyItMatters: variance > 0
       ? `Over ${termMonths} payments that is `
         + `${toDollars(toCents(Math.abs(variance) * termMonths))} more than the note terms support.`
-      : 'A payment below the amortising amount means the loan does not pay off over its stated term.',
+      : 'A payment below the amortizing amount means the loan does not pay off over its stated term.',
     recommendedAction: 'Ask the lender to confirm the loan amount, rate and term on page 1 against '
       + 'the payment shown in Projected Payments. One of the four is wrong.',
     askLender: true,
@@ -414,15 +414,18 @@ function checkAmountFinancedCeiling(opts = {}) {
 // ---------------------------------------------------------------------------
 
 function checkTip(opts = {}) {
-  const { statedTipPct, loanAmount, statedPI, termMonths, terms = {} } = opts;
+  const { statedTipPct, loanAmount, statedPI, termMonths, prepaidInterest, terms = {} } = opts;
   if ([statedTipPct, loanAmount, statedPI, termMonths].some((v) => num(v) === null)) {
     return skip('total interest percentage', 'a required figure was not readable');
   }
   const gate = levelPaymentApplies(terms);
   if (!gate.ok) return skip('total interest percentage', gate.reasons.join('; '));
 
-  const totalInterest = statedPI * termMonths - loanAmount;
-  const computed = Math.round((totalInterest / loanAmount) * 1000) / 10;
+  // The percentage counts the interest paid at closing as well as the payments.
+  const prepaid = num(prepaidInterest) || 0;
+  const totalInterest = statedPI * termMonths - loanAmount + prepaid;
+  const computed = Math.round((totalInterest / loanAmount) * 10000) / 100;
+  const plus = prepaid ? `, plus ${toDollars(toCents(prepaid))} of prepaid interest,` : '';
   const variance = Math.round((statedTipPct - computed) * 10) / 10;
 
   // A whole percentage point of slack: the TIP is disclosed to one decimal and
@@ -437,7 +440,7 @@ function checkTip(opts = {}) {
       expected: computed,
       variance,
       basis: `${termMonths} payments of ${toDollars(toCents(statedPI))} on a loan of `
-        + `${toDollars(toCents(loanAmount))} is ${computed}% of the loan amount in interest. `
+        + `${toDollars(toCents(loanAmount))}${plus} is ${computed}% of the loan amount in interest. `
         + `The disclosure states ${statedTipPct}%.`,
     });
   }
@@ -452,7 +455,7 @@ function checkTip(opts = {}) {
     expected: computed,
     variance,
     basis: `${termMonths} payments of ${toDollars(toCents(statedPI))} on a loan of `
-      + `${toDollars(toCents(loanAmount))} produces ${toDollars(toCents(totalInterest))} of `
+      + `${toDollars(toCents(loanAmount))}${plus} produces ${toDollars(toCents(totalInterest))} of `
       + `interest, or ${computed}% of the loan amount. The disclosure states ${statedTipPct}%.`,
     whyItMatters: 'The total interest percentage is one of the two comparison figures on page 5, '
       + 'alongside the APR.',

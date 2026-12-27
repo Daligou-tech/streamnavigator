@@ -56,7 +56,7 @@ const EXTRACT_TOOL = {
             sqft: { type: 'number' },
             monthly_rent: { type: 'number' },
             lease_start: { type: 'string' },
-            lease_end: { type: 'string' },
+            lease_end: { type: 'string', description: 'As printed. Write "month to month" where the rent roll says so.' },
             status: { type: 'string' },
             notes: { type: 'string', description: 'Anything the rent roll says about condition or renovation, copied not summarised.' },
           },
@@ -197,6 +197,21 @@ const EXTRACT_TOOL = {
           escrow_monthly: { type: 'number' },
           escrow_taxes_annual: { type: 'number' },
           escrow_insurance_annual: { type: 'number' },
+          statement_date: { type: 'string', description: 'Date of the mortgage statement, as YYYY-MM-DD.' },
+          escrow_balance: { type: 'number', description: 'The escrow account balance printed on the mortgage statement. Not the loan balance.' },
+          escrow_bills_paid: {
+            type: 'array',
+            description: 'Each tax or insurance bill the statement shows as paid from escrow in the last 12 months, one entry per bill.',
+            items: {
+              type: 'object',
+              properties: {
+                item: { type: 'string' },
+                month: { type: 'number', description: 'The month it was paid, 1 to 12.' },
+                amount: { type: 'number' },
+              },
+              required: ['item', 'month', 'amount'],
+            },
+          },
         },
       },
       debt_service: {

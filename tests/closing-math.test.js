@@ -186,6 +186,13 @@ test('a wrong total interest percentage is caught', () => {
   assert.strictEqual(r.severity, Severity.POTENTIAL_TRID_VIOLATION);
 });
 
+test('the total interest percentage counts the prepaid interest', () => {
+  const r = m.checkTip({ statedTipPct: 130.93, loanAmount: 340000, statedPI: 2177.06, termMonths: 360, prepaidInterest: 1419.33 });
+  assert.strictEqual(r.severity, Severity.WITHIN_NORMS);
+  assert.strictEqual(r.expected, 130.93);
+  assert.ok(/prepaid interest/.test(r.basis));
+});
+
 test('points that do not match their own percentage are caught', () => {
   // 1% of $400,000 is $4,000, not $6,000.
   const r = m.checkPointsArithmetic({ pointsPct: 1, loanAmount: 400000, chargedAmount: 6000 });

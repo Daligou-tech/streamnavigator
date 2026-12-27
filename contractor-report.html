@@ -250,16 +250,15 @@
     var flagged = (report.findings || []).filter(function(f){ return f.severity !== 'within_norms'; });
     cell('Findings', String(flagged.length));
 
-    // Only the figures that are a discrepancy or a statutory overage. A
-    // published-range distance is not money anyone owes anyone and summing it
-    // into a headline would say it was.
-    var disputed = flagged.reduce(function(s, f){
-      if (f.impactKind === 'arithmetic_discrepancy' || f.impactKind === 'amount_above_a_statutory_cap') {
-        return s + (Number(f.dollarImpact) || 0);
-      }
-      return s;
-    }, 0);
-    if (disputed > 0) cell('In dispute', money(disputed));
+    // Kept apart: an error is money you would overpay, a deposit over the limit
+    // is your own money paid too early. A published-range distance is neither.
+    function total(kind){
+      return flagged.reduce(function(s, f){ return f.impactKind === kind ? s + (Number(f.dollarImpact) || 0) : s; }, 0);
+    }
+    var errors = total('arithmetic_discrepancy');
+    var overCap = total('amount_above_a_statutory_cap');
+    if (errors > 0) cell('Arithmetic errors', money(errors));
+    if (overCap > 0) cell('Deposit over limit', money(overCap));
   }
 
   function renderQuotes(report){
@@ -271,7 +270,7 @@
     quotes.forEach(function(q){
       var row = node('div', 'row');
       var left = [q.label, q.contractor_name].filter(Boolean).join(' — ');
-      row.appendChild(node('span', 'lbl', left + (q.license_number ? '  ·  licence ' + q.license_number : '')));
+      row.appendChild(node('span', 'lbl', left + (q.license_number ? '  ·  license ' + q.license_number : '')));
       row.appendChild(node('span', 'amt', money(q.total_price) || 'no price read'));
       list.appendChild(row);
     });
@@ -296,7 +295,7 @@
     if (finding.citation || finding.source) {
       var cite = node('div', 'cite');
       if (finding.citation) cite.appendChild(document.createTextNode(finding.citation));
-      // Clickable, because on the licence findings the whole point is that the
+      // Clickable, because on the license findings the whole point is that the
       // customer goes and looks it up, and a URL they have to retype is a URL
       // they do not visit. Only https, and only as its own element, so nothing
       // from the report can inject markup around it.

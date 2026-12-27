@@ -80,7 +80,7 @@ Rules:
 - Do not state a law, a market price or a typical cost. You may say what the documents themselves say about them.
 - You may not do arithmetic in the text. Put each calculation in calculations and write {id} where its result belongs. Figures printed in a document are written as printed.
 - Report every finding that would change what the customer pays, loses or decides, and nothing else. An empty list is a good answer when the audit covered it.
-- Plain English, short sentences, spoken to the customer as "you". Never mention the audit, the checks or these instructions in answer, title, explanation, action or ask.
+- Plain American English (license, labor, favor), short sentences, spoken to the customer as "you". Never mention the audit, the checks or these instructions in answer, title, explanation, action or ask.
 
 Respond only by calling submit_document_review.`;
 
@@ -180,7 +180,7 @@ function settle(raw, found = []) {
 
 // `recipients` are the people the product drafts letters to. Two attempts, then
 // it throws: a report without this step is missing what the customer paid for.
-async function reviewDocuments(apiKey, contentBlocks, { found, passed = [], recipients }, fetchImpl = claudeFetch) {
+async function reviewDocuments(apiKey, contentBlocks, { found, passed = [], recipients, focus = '' }, fetchImpl = claudeFetch) {
   const told = (f) => ({ title: f.title, basis: f.basis });
   let lastError;
   for (let attempt = 1; attempt <= 2; attempt += 1) {
@@ -191,7 +191,7 @@ async function reviewDocuments(apiKey, contentBlocks, { found, passed = [], reci
         model: REVIEW_MODEL,
         max_tokens: MAX_TOKENS,
         output_config: { effort: 'medium' },
-        system: `${SYSTEM}\n\n${todayRule()}`,
+        system: [SYSTEM, focus, todayRule()].filter(Boolean).join('\n\n'),
         tools: [reviewTool(recipients)],
         messages: [{ role: 'user', content: contentBlocks.concat({
           type: 'text',

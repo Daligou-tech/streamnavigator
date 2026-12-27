@@ -31,7 +31,7 @@ const CASES = [
   {
     name: 'pressured-hvac',
     note: 'One HVAC quote from an in-home sales visit in California. A deposit over the statutory cap, '
-      + 'a labour line that does not multiply out, a dead tax credit, R-410A stock, an unmatched system, '
+      + 'a labor line that does not multiply out, a dead tax credit, R-410A stock, an unmatched system, '
       + 'and a price that expires tonight.',
     extraction: fixtures.pressuredHvac(),
     context: { state: 'CA', homeSqft: 1850, signedAtHome: true },

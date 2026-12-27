@@ -142,7 +142,7 @@ function pricedItems(quote) {
   return arr(quote.line_items).filter((i) => !i.is_optional && num(i.amount) !== null);
 }
 
-function itemisedTotal(quote) {
+function itemizedTotal(quote) {
   return round2(pricedItems(quote).reduce((sum, i) => sum + num(i.amount), 0));
 }
 
@@ -227,7 +227,7 @@ check('LINE_ITEMS_FOOT', 'The priced line items add up to the contract price', {
       && (num(q.subtotal) !== null || contractPrice(q) !== null),
     (q) => {
       const items = pricedItems(q);
-      const itemised = itemisedTotal(q);
+      const itemized = itemizedTotal(q);
       // Compare against the subtotal where one is printed, because tax and
       // discounts sit between the subtotal and the total and are checked
       // separately. Comparing line items against a tax-inclusive total would
@@ -237,7 +237,7 @@ check('LINE_ITEMS_FOOT', 'The priced line items add up to the contract price', {
       const hasTaxBetween = num(q.subtotal) === null && num(q.tax_amount) !== null;
       if (hasTaxBetween) return null;
 
-      const gap = round2(against - itemised);
+      const gap = round2(against - itemized);
       if (Math.abs(gap) < 1) {
         return {
           checkId: 'LINE_ITEMS_FOOT',
@@ -246,7 +246,7 @@ check('LINE_ITEMS_FOOT', 'The priced line items add up to the contract price', {
           severity: Severity.WITHIN_NORMS,
           evidence: EvidenceKind.DOCUMENT_ARITHMETIC,
           actionability: Actionability.NONE,
-          basis: `${items.length} priced lines totalling ${money(itemised)} against a stated ${againstName} of ${money(against)}.`,
+          basis: `${items.length} priced lines totalling ${money(itemized)} against a stated ${againstName} of ${money(against)}.`,
           dollarImpact: null,
         };
       }
@@ -254,20 +254,20 @@ check('LINE_ITEMS_FOOT', 'The priced line items add up to the contract price', {
         checkId: 'LINE_ITEMS_FOOT',
         quote: q.label,
         title: gap > 0
-          ? `${label(q)} charges more than the work it itemises`
-          : `The itemised work on ${label(q)} costs more than the price it quotes`,
+          ? `${label(q)} charges more than the work it itemizes`
+          : `The itemized work on ${label(q)} costs more than the price it quotes`,
         severity: Severity.CONFIRMED_ERROR,
         evidence: EvidenceKind.DOCUMENT_ARITHMETIC,
         actionability: Actionability.BEFORE_SIGNING,
-        basis: `The ${items.length} priced lines total ${money(itemised)}. The document's own ${againstName} is `
+        basis: `The ${items.length} priced lines total ${money(itemized)}. The document's own ${againstName} is `
           + `${money(against)}. The difference is ${money(Math.abs(gap))}, and nothing on the document explains it.`,
         recommendedAction: gap > 0
           ? 'Ask what the difference covers, and ask for it as a line item before you sign.'
-          : 'Ask for a corrected estimate. A price below the itemised work is usually a typing error, and the '
+          : 'Ask for a corrected estimate. A price below the itemized work is usually a typing error, and the '
             + 'correction is more likely to arrive as a change order after you have signed than as a discount.',
         dollarImpact: Math.abs(gap),
         impactKind: ImpactKind.ERROR,
-        detail: { itemCount: items.length, itemised, stated: against },
+        detail: { itemCount: items.length, itemized, stated: against },
       };
     }),
 });
@@ -380,7 +380,7 @@ check('TAX_MATCHES_RATE', 'The tax charged matches the tax rate the estimate pri
       const charged = num(q.tax_amount);
       const expected = round2(subtotal * (rate / 100));
       const gap = round2(charged - expected);
-      // Labour is exempt from sales tax in many states while materials are not,
+      // Labor is exempt from sales tax in many states while materials are not,
       // so tax on less than the full subtotal is ordinary and correct. Only an
       // OVERcharge is a finding here; undercharging against the printed rate is
       // the normal shape of a partly exempt job.
@@ -393,7 +393,7 @@ check('TAX_MATCHES_RATE', 'The tax charged matches the tax rate the estimate pri
           evidence: EvidenceKind.DOCUMENT_ARITHMETIC,
           actionability: Actionability.NONE,
           basis: `${rate}% of the ${money(subtotal)} subtotal is ${money(expected)}; the estimate charges `
-            + `${money(charged)}. Tax on less than the full subtotal is normal where labour is exempt.`,
+            + `${money(charged)}. Tax on less than the full subtotal is normal where labor is exempt.`,
           dollarImpact: null,
         };
       }
@@ -406,7 +406,7 @@ check('TAX_MATCHES_RATE', 'The tax charged matches the tax rate the estimate pri
         actionability: Actionability.BEFORE_SIGNING,
         basis: `The estimate prints a ${rate}% rate. ${rate}% of the ${money(subtotal)} subtotal is ${money(expected)}. `
           + `It charges ${money(charged)}, which is ${money(gap)} more.`,
-        recommendedAction: 'Ask which figure is right. If labour is taxable in your state the subtotal may be taxed '
+        recommendedAction: 'Ask which figure is right. If labor is taxable in your state the subtotal may be taxed '
           + 'differently than you expect, but the rate on the page has to produce the number on the page.',
         dollarImpact: gap,
         impactKind: ImpactKind.ERROR,
@@ -601,7 +601,7 @@ check('DEPOSIT_AGAINST_NORM', 'The deposit is within customary practice, where n
             + `before work starts is the money you cannot get back if the job stalls.${escrowNote}`,
           recommendedAction: `Ask for ${ref.DEPOSIT_NORM.typicalMaxPercent}% or less at signing, with the rest tied `
             + 'to work actually completed. If the deposit is high because of special-order materials, ask for those '
-            + 'to be itemised and for the receipt.',
+            + 'to be itemized and for the receipt.',
           citation: escrow ? escrow.citation : null,
           source: escrow ? escrow.source : null,
           dollarImpact: round2(deposit - price * (ref.DEPOSIT_NORM.typicalMaxPercent / 100)),
@@ -610,6 +610,14 @@ check('DEPOSIT_AGAINST_NORM', 'The deposit is within customary practice, where n
       });
   },
 });
+
+// Stages the homeowner can see for themselves. Delivery is not one: it is the
+// payment this check objects to.
+const MILESTONES = {
+  HVAC: 'equipment set, system running',
+  Roofing: 'old roof off and the new underlayment on, shingles finished',
+  Windows: 'windows installed, trim finished',
+};
 
 check('PAYMENT_NOT_FRONT_LOADED', 'More than half the price is held until work is done', {
   unmet: 'no estimate set out a payment schedule',
@@ -638,6 +646,7 @@ check('PAYMENT_NOT_FRONT_LOADED', 'More than half the price is held until work i
           dollarImpact: null,
         };
       }
+      const rule = upFront > (num(q.deposit_amount) || 0) + 1 ? ref.PROGRESS_PAYMENT_RULES[x.state] : null;
       return {
         checkId: 'PAYMENT_NOT_FRONT_LOADED',
         quote: q.label,
@@ -646,11 +655,20 @@ check('PAYMENT_NOT_FRONT_LOADED', 'More than half the price is held until work i
         evidence: EvidenceKind.DOCUMENT_TERMS,
         actionability: Actionability.BEFORE_SIGNING,
         basis: `${money(upFront)} of the ${money(price)} contract price falls due before work starts. Every dollar `
-          + 'paid ahead of work is a dollar you are relying on goodwill to recover.',
-        recommendedAction: 'Restructure the schedule so payments follow completed milestones you can see — materials '
-          + 'delivered, tear-off done, equipment set, final inspection passed. Hold back a final payment until the '
-          + 'permit is signed off.',
-        dollarImpact: round2(upFront - price * 0.5),
+          + `paid ahead of work is a dollar you are relying on goodwill to recover.${rule ? ` ${rule.note}` : ''}`,
+        recommendedAction: 'Restructure the schedule so payments follow completed milestones you can see: '
+          + `${MILESTONES[x.category] || 'each stage of the work finished'}, final inspection passed. Hold back a final `
+          + 'payment until the permit is signed off.'
+          + (rule ? ` Ask what the materials delivered by then are worth. If it is less than ${money(upFront)}, the `
+            + 'schedule asks for more than the rule allows.' : ''),
+        letterAsk: rule
+          ? `By the time materials are delivered I would have paid ${money(upFront)}. As I understand it, after the `
+            + 'deposit my state limits payments to the value of work done or materials delivered. Could we move those '
+            + 'payments to stages of finished work, or could you show me what the materials are worth?'
+          : undefined,
+        citation: rule ? rule.citation : null,
+        source: rule ? rule.source : null,
+        dollarImpact: round2(upFront),
         impactKind: ImpactKind.AT_RISK,
       };
     }),
@@ -660,7 +678,7 @@ check('PAYMENT_NOT_FRONT_LOADED', 'More than half the price is held until work i
 // 3. The contract terms a homeowner only misses once
 // ===========================================================================
 
-check('LICENCE_NUMBER_PRESENT', 'The estimate carries a contractor licence number you can look up', {
+check('LICENCE_NUMBER_PRESENT', 'The estimate carries a contractor license number you can look up', {
   needs: (x) => arr(x.quotes).length > 0,
   run: (x) => {
     const board = ref.licenseBoard(x.state);
@@ -673,14 +691,14 @@ check('LICENCE_NUMBER_PRESENT', 'The estimate carries a contractor licence numbe
         return {
           checkId: 'LICENCE_NUMBER_PRESENT',
           quote: q.label,
-          title: `${label(q)} prints a licence number — look it up before you sign`,
+          title: `${label(q)} prints a license number — look it up before you sign`,
           severity: Severity.VERIFY_YOURSELF,
           evidence: EvidenceKind.DOCUMENT_TERMS,
           actionability: Actionability.VERIFY,
-          basis: `Licence number as printed: ${number}. We do not look this up for you, because a licence status is `
+          basis: `License number as printed: ${number}. We do not look this up for you, because a license status is `
             + 'only worth anything read today — check it yourself and you also see the bond, the insurance and any '
             + 'complaint history.',
-          recommendedAction: `Search ${number} at ${where}. Confirm the name on the licence matches the name on the `
+          recommendedAction: `Search the number at ${where}. Confirm the name on the license matches the name on the `
             + 'estimate, that it is active, and that the classification covers this trade.',
           source: board && board.url ? board.url : null,
           dollarImpact: null,
@@ -690,15 +708,15 @@ check('LICENCE_NUMBER_PRESENT', 'The estimate carries a contractor licence numbe
       return {
         checkId: 'LICENCE_NUMBER_PRESENT',
         quote: q.label,
-        title: `${label(q)} does not print a contractor licence number`,
+        title: `${label(q)} does not print a contractor license number`,
         severity: Severity.MISSING_PROTECTION,
         evidence: EvidenceKind.DOCUMENT_TERMS,
         actionability: Actionability.BEFORE_SIGNING,
-        basis: 'No licence number appears anywhere on this estimate. In most states the number is required on the '
+        basis: 'No license number appears anywhere on this estimate. In most states the number is required on the '
           + 'contract itself, and its absence is the cheapest warning sign there is.',
         recommendedAction: `Ask for the number in writing and check it at ${where} before you pay anything. `
           + 'An unlicensed contractor can also leave you without recourse to your state recovery fund and without '
-          + 'cover if a worker is injured on your property.',
+          + 'coverage if a worker is injured on your property.',
         source: board && board.url ? board.url : null,
         dollarImpact: null,
       };
@@ -789,7 +807,26 @@ check('CHANGE_ORDERS_REQUIRE_WRITING', 'Extra work needs your written approval b
         severity: Severity.WITHIN_NORMS,
         evidence: EvidenceKind.DOCUMENT_TERMS,
         actionability: Actionability.NONE,
-        basis: 'The document contains a change order clause requiring your written authorisation.',
+        basis: 'The document contains a change order clause requiring your written authorization.',
+        dollarImpact: null,
+      };
+    }
+    const said = (q.change_order_text || '').trim();
+    if (clause === 'verbal_approval_allowed') {
+      return {
+        checkId: 'CHANGE_ORDERS_REQUIRE_WRITING',
+        quote: q.label,
+        title: `${label(q)} lets extra work be approved verbally and billed to you`,
+        severity: Severity.MISSING_PROTECTION,
+        evidence: EvidenceKind.DOCUMENT_TERMS,
+        actionability: Actionability.BEFORE_SIGNING,
+        basis: `${said ? `The document says: "${said}" ` : ''}A conversation on site is enough to add to your bill, and `
+          + 'afterwards there is no paper to show what you agreed to or at what price.',
+        recommendedAction: 'Strike that clause. Replace it with one sentence: no additional work is performed and no '
+          + 'additional charge is owed unless you have signed a written change order stating the scope and the price in '
+          + 'advance.',
+        letterAsk: 'Could we strike the clause that lets extra work be approved verbally, and say instead that nothing '
+          + `extra is charged without a written change order I have signed, with the price on it?${said ? ` It now reads: "${said}"` : ''}`,
         dollarImpact: null,
       };
     }
@@ -812,24 +849,24 @@ check('CHANGE_ORDERS_REQUIRE_WRITING', 'Extra work needs your written approval b
   }),
 });
 
-check('WARRANTY_SPLIT_STATED', 'Labour and materials warranties are stated separately', {
+check('WARRANTY_SPLIT_STATED', 'Labor and materials warranties are stated separately', {
   needs: (x) => arr(x.quotes).length > 0,
   run: (x) => perQuote(x, () => true, (q) => {
-    const labour = num(q.warranty_labor_years);
+    const labor = num(q.warranty_labor_years);
     const materials = num(q.warranty_materials_years);
-    if (labour !== null && materials !== null) {
+    if (labor !== null && materials !== null) {
       return {
         checkId: 'WARRANTY_SPLIT_STATED',
         quote: q.label,
-        title: `${label(q)} states both a labour and a materials warranty`,
+        title: `${label(q)} states both a labor and a materials warranty`,
         severity: Severity.WITHIN_NORMS,
         evidence: EvidenceKind.DOCUMENT_TERMS,
         actionability: Actionability.NONE,
-        basis: `${labour} year${labour === 1 ? '' : 's'} on labour, ${materials} year${materials === 1 ? '' : 's'} on materials.`,
+        basis: `${labor} year${labor === 1 ? '' : 's'} on labor, ${materials} year${materials === 1 ? '' : 's'} on materials.`,
         dollarImpact: null,
       };
     }
-    if (labour === null && materials === null) {
+    if (labor === null && materials === null) {
       return {
         checkId: 'WARRANTY_SPLIT_STATED',
         quote: q.label,
@@ -844,10 +881,10 @@ check('WARRANTY_SPLIT_STATED', 'Labour and materials warranties are stated separ
         dollarImpact: null,
       };
     }
-    const missing = labour === null ? 'labour' : 'materials';
-    const present = labour === null
+    const missing = labor === null ? 'labor' : 'materials';
+    const present = labor === null
       ? `${materials} year${materials === 1 ? '' : 's'} on materials`
-      : `${labour} year${labour === 1 ? '' : 's'} on labour`;
+      : `${labor} year${labor === 1 ? '' : 's'} on labor`;
     return {
       checkId: 'WARRANTY_SPLIT_STATED',
       quote: q.label,
@@ -857,7 +894,7 @@ check('WARRANTY_SPLIT_STATED', 'Labour and materials warranties are stated separ
       actionability: Actionability.BEFORE_SIGNING,
       basis: `The document gives ${present} and says nothing about ${missing}.`,
       recommendedAction: `Ask for the ${missing} term in years, in writing. A manufacturer warranty on parts is `
-        + 'worth much less than it sounds if nobody is warranting the labour to fit them.',
+        + 'worth much less than it sounds if nobody is warranting the labor to fit them.',
       dollarImpact: null,
     };
   }),
@@ -896,14 +933,14 @@ check('LIEN_WAIVER_ADDRESSED', 'The contract addresses mechanics liens', {
   }),
 });
 
-check('INSURANCE_EVIDENCE', 'The contractor states liability and workers compensation cover', {
+check('INSURANCE_EVIDENCE', 'The contractor states liability and workers compensation coverage', {
   needs: (x) => arr(x.quotes).length > 0,
   run: (x) => perQuote(x, () => true, (q) => {
     if (q.insurance_evidence_mentioned) {
       return {
         checkId: 'INSURANCE_EVIDENCE',
         quote: q.label,
-        title: `${label(q)} states insurance cover — ask for the certificate anyway`,
+        title: `${label(q)} states insurance coverage — ask for the certificate anyway`,
         severity: Severity.VERIFY_YOURSELF,
         evidence: EvidenceKind.DOCUMENT_TERMS,
         actionability: Actionability.VERIFY,
@@ -921,7 +958,7 @@ check('INSURANCE_EVIDENCE', 'The contractor states liability and workers compens
       severity: Severity.MISSING_PROTECTION,
       evidence: EvidenceKind.DOCUMENT_TERMS,
       actionability: Actionability.BEFORE_WORK_STARTS,
-      basis: 'Nothing on this estimate states general liability or workers compensation cover. If an uninsured '
+      basis: 'Nothing on this estimate states general liability or workers compensation coverage. If an uninsured '
         + "worker is hurt on your roof, your homeowner's policy is the one that gets the claim.",
       recommendedAction: 'Ask for a certificate of insurance sent to you directly by the insurance agency, naming '
         + 'you as certificate holder, before anyone starts work.',
@@ -930,7 +967,7 @@ check('INSURANCE_EVIDENCE', 'The contractor states liability and workers compens
   }),
 });
 
-check('SCOPE_IS_PRICED', 'The estimate itemises what you are paying for', {
+check('SCOPE_IS_PRICED', 'The estimate itemizes what you are paying for', {
   needs: (x) => arr(x.quotes).length > 0,
   run: (x) => perQuote(x, () => true, (q) => {
     const priced = pricedItems(q).length;
@@ -955,7 +992,7 @@ check('SCOPE_IS_PRICED', 'The estimate itemises what you are paying for', {
       actionability: Actionability.BEFORE_SIGNING,
       basis: 'The price arrives as one number. Nothing can be compared, negotiated or disputed line by line, and if '
         + 'part of the scope is dropped later there is no figure attached to it to argue about.',
-      recommendedAction: 'Ask for the same quote itemised — equipment, labour, materials, permit, disposal. A '
+      recommendedAction: 'Ask for the same quote itemized — equipment, labor, materials, permit, disposal. A '
         + 'contractor who will not break it down is usually protecting a markup, and the breakdown is also what you '
         + 'need to compare them against anyone else.',
       dollarImpact: null,
@@ -964,7 +1001,7 @@ check('SCOPE_IS_PRICED', 'The estimate itemises what you are paying for', {
 });
 
 check('ALLOWANCES_IDENTIFIED', 'Allowance lines are flagged as the change orders they usually become', {
-  // Runs on any itemised estimate. "No allowances" is a real, good answer, and
+  // Runs on any itemized estimate. "No allowances" is a real, good answer, and
   // a homeowner comparing two quotes needs to know which one carries them.
   unmet: 'no estimate had priced line items to look through for allowances',
   needs: (x) => anyQuote(x, (q) => arr(q.line_items).length > 0),
@@ -1043,6 +1080,26 @@ check('EXCLUSIONS_LISTED', 'The estimate says what it does not cover', {
   }),
 });
 
+// Printed once for the customer rather than once per quote. We do not ask how
+// old they are, so it is said as a condition.
+function seniorCancellation(x) {
+  const rule = x.signedAtHome ? ref.SENIOR_CANCELLATION[x.state] : null;
+  if (!rule) return [];
+  return [{
+    checkId: 'RIGHT_TO_CANCEL_NOTICE',
+    title: `If you are ${rule.age} or older, you have ${rule.days} business days to cancel, not three`,
+    severity: Severity.VERIFY_YOURSELF,
+    evidence: EvidenceKind.STATUTE,
+    actionability: Actionability.VERIFY,
+    basis: `${ref.stateName(x.state)} extends the three-day right to cancel to ${rule.days} business days for a buyer aged `
+      + `${rule.age} or older.`,
+    recommendedAction: `If that is you, ask for the ${rule.days}-day notice in place of the three-day one before you sign.`,
+    citation: rule.citation,
+    source: rule.source,
+    dollarImpact: null,
+  }];
+}
+
 check('RIGHT_TO_CANCEL_NOTICE', 'A contract signed at your home carries the three-day cancellation notice', {
   // The federal rule does not reach a quote the homeowner went out and
   // requested from the contractor's own premises, and claiming otherwise would
@@ -1051,7 +1108,7 @@ check('RIGHT_TO_CANCEL_NOTICE', 'A contract signed at your home carries the thre
   // any contract, and finding that out after signing is expensive.
   unmet: 'the intake form did not record whether this was quoted during a visit to your home',
   needs: (x) => x.signedAtHome === true || x.signedAtHome === false,
-  run: (x) => perQuote(x, () => true, (q) => {
+  run: (x) => seniorCancellation(x).concat(perQuote(x, () => true, (q) => {
     if (x.signedAtHome === false) {
       return {
         checkId: 'RIGHT_TO_CANCEL_NOTICE',
@@ -1100,7 +1157,7 @@ check('RIGHT_TO_CANCEL_NOTICE', 'A contract signed at your home carries the thre
       source: ref.COOLING_OFF.source,
       dollarImpact: null,
     };
-  }),
+  })),
 });
 
 // ===========================================================================
@@ -1261,8 +1318,7 @@ check('QUOTES_COMPARED', 'Your competing quotes are compared against each other'
       evidence: EvidenceKind.CROSS_QUOTE,
       actionability: spread >= 1 ? Actionability.BEFORE_SIGNING : Actionability.NONE,
       basis: `${rows}. The spread is ${money(spread)}, or ${pct}% of the lowest. This is the only price comparison in `
-        + 'your report drawn from your own market rather than from a published average — two contractors bidding the '
-        + 'same house in the same month.',
+        + 'your report drawn from your own market rather than from a published average.',
       recommendedAction: spread >= 1
         ? 'A spread this size is almost always a scope difference before it is a pricing difference. Work through '
           + 'the apples-to-apples finding below before you conclude anyone is expensive.'
@@ -1291,7 +1347,7 @@ function comparableDimensions(x) {
     dims.push({ name, values: known, describe: describe(known), moreIsBetter });
   };
 
-  add('warranty on labour', (quote) => num(quote.warranty_labor_years),
+  add('warranty on labor', (quote) => num(quote.warranty_labor_years),
     (known) => known.map((v) => `${v.label}: ${v.value} year${v.value === 1 ? '' : 's'}`).join(', '), Number);
   add('warranty on materials', (quote) => num(quote.warranty_materials_years),
     (known) => known.map((v) => `${v.label}: ${v.value} year${v.value === 1 ? '' : 's'}`).join(', '), Number);
@@ -1366,7 +1422,18 @@ function whoToAsk(x, dims) {
         + 'each, and ask both contractors to requote on exactly that. Then the prices can be compared.';
     }
   }
-  return 'Take the differences to the cheaper contractor first, not the dearer one. Ask them to '
+  if (priced.length > 2) {
+    const low = priced.reduce((a, b) => (contractPrice(b) < contractPrice(a) ? b : a));
+    const ranked = dims.filter((d) => d.moreIsBetter);
+    const score = (d, q) => d.moreIsBetter((d.values.find((v) => v.label === q.label) || {}).value);
+    if (ranked.length && ranked.every((d) => priced.every((q) => score(d, low) >= score(d, q)))) {
+      return `${label(low)} is the cheapest quote and none of the others beats it on ${ranked.map((d) => d.name).join(', ')}. `
+        + 'Ask anyone more expensive what the extra money buys, and whether they will match both the specification and the price.';
+    }
+    return 'Write down the one scope you want from these differences, and ask each contractor you are still considering '
+      + 'to requote on exactly that. Then the prices can be compared.';
+  }
+  return 'Take the differences to the cheaper contractor first, not the more expensive one. Ask them to '
     + 'requote matching the higher specification. Either the price gap closes, which tells you the gap was scope, '
     + 'or it does not, which tells you the gap was margin. Both answers are worth having before you choose.';
 }
@@ -1674,7 +1741,7 @@ check('HVAC_REFRIGERANT_GENERATION', 'You know which refrigerant generation you 
         basis: 'This is not a violation and it is worth being clear about that: manufacture of new residential '
           + 'R-410A systems ended on 1 January 2025 under the EPA AIM Act phasedown, but installing remaining stock '
           + 'was never prohibited. What it means is that you are buying an outgoing platform, and that R-410A gets '
-          + 'scarcer and dearer across the life of the system every time it needs a recharge.',
+          + 'scarcer and more expensive across the life of the system every time it needs a recharge.',
         recommendedAction: 'Two questions. What does the same job cost with an R-454B or R-32 system? And, since '
           + 'this is stock the distributor wants to clear, what is the discount for taking it? One of those two '
           + 'answers is worth money to you.',
@@ -2156,7 +2223,7 @@ function runContractorAudit(extraction, context) {
   // Coverage, returned as a pair rather than left for the reader to count.
   //
   // "We found nothing wrong" is two completely different results and the report
-  // has to say which one the customer got. An itemised estimate where
+  // has to say which one the customer got. An itemized estimate where
   // twenty-six checks ran and passed has been examined and is fine. A phone
   // photograph of a handwritten quote where six ran is a statement about the
   // document, not about the contractor — and a homeowner who reads the first
@@ -2186,8 +2253,51 @@ function checkCountFor(category) {
   return singles + pairs;
 }
 
+// With three quotes the same passed check, and the same reminder to look up a
+// license, printed three times over and filled most of a ten-page report. This
+// makes one entry of each: what is particular to a quote is listed by name, and
+// what is common to all of them is said once.
+const COMBINED_TITLE = {
+  LICENCE_NUMBER_PRESENT: "Look up each contractor's license before you sign",
+  INSURANCE_EVIDENCE: 'Ask for insurance certificates, even where the estimate states coverage',
+  EXCLUSIONS_LISTED: 'Read what each estimate leaves out before you compare prices',
+  ALLOWANCES_IDENTIFIED: 'No allowance lines that could turn into change orders',
+};
+
+function combineRepeats(findings, quotes) {
+  const nameOf = (quoteLabel) => {
+    const q = arr(quotes).find((one) => one.label === quoteLabel) || {};
+    const shared = arr(quotes).filter((one) => one.contractor_name === q.contractor_name).length > 1;
+    return (!shared && q.contractor_name) || quoteLabel;
+  };
+  const sentences = (text) => String(text || '').split(/(?<=\.)\s+(?=[A-Z0-9$"])/);
+  const groupOf = (f) => (f.quote && (f.severity === Severity.WITHIN_NORMS || f.severity === Severity.VERIFY_YOURSELF)
+    ? `${f.checkId}|${f.severity}` : null);
+
+  const done = new Set();
+  return findings.flatMap((f) => {
+    const group = groupOf(f);
+    const mine = group ? findings.filter((other) => groupOf(other) === group) : [];
+    if (mine.length < 2) return [f];
+    if (done.has(group)) return [];
+    done.add(group);
+    const common = sentences(f.basis).filter((s) => mine.every((other) => sentences(other.basis).includes(s)));
+    const own = mine.map((other) => {
+      const rest = sentences(other.basis).filter((s) => !common.includes(s)).join(' ');
+      return rest ? `${nameOf(other.quote)}: ${rest}` : null;
+    }).filter(Boolean);
+    const lead = own.length ? own.join(' ') : `${mine.map((other) => nameOf(other.quote)).join('; ')}:`;
+    return [Object.assign({}, f, {
+      quote: null,
+      title: COMBINED_TITLE[f.checkId] || CATALOG.find((c) => c.id === f.checkId).label,
+      basis: [lead].concat(common).join(' '),
+    })];
+  });
+}
+
 module.exports = {
   runContractorAudit,
+  combineRepeats,
   rankFindings,
   checkCountFor,
   CATALOG,
@@ -2196,5 +2306,5 @@ module.exports = {
   EvidenceKind,
   Actionability,
   ImpactKind,
-  _internal: { num, money, money0, round2, unitRate, comparableDimensions, pricedItems, itemisedTotal },
+  _internal: { num, money, money0, round2, unitRate, comparableDimensions, pricedItems, itemizedTotal },
 };
