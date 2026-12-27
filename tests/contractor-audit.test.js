@@ -314,6 +314,14 @@ test('every flagged finding carries the figures or the rule it rests on', () => 
   }
 });
 
+test('of three quotes, the cheapest is not told to match dearer ones that beat it on nothing', () => {
+  const quote = (label, total_price, warranty_labor_years, tear_off) => ({ label, contractor_name: label, total_price, warranty_labor_years, roofing: { tear_off } });
+  const ask = (...quotes) => one(runContractorAudit({ category: 'Roofing', quotes }, { state: 'CA' }), 'QUOTES_ARE_APPLES_TO_APPLES').recommendedAction;
+  const [a, b] = [quote('A', 17677, 10, 'full_tear_off'), quote('B', 18750, 2, 'overlay')];
+  assert.match(ask(a, b, quote('C', 17628, 10, 'full_tear_off')), /^C.* is the cheapest quote and none of the others beats it on warranty on labour/);
+  assert.match(ask(a, b, quote('C', 17628, 1, 'full_tear_off')), /^Take the differences to the cheaper contractor/);
+});
+
 test('a deposit printed only in the payment schedule is still held to the legal limit', () => {
   const { normalizeQuote } = require('../api/_lib/contractor-extract');
   const q = normalizeQuote({
