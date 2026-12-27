@@ -142,7 +142,7 @@ const NOT_SENT_BY_DESIGN = new Set(['QUOTES_COMPARED']);
 function sendable(finding, quoteLabel) {
   if (!finding) return false;
   if (NOT_SENT_BY_DESIGN.has(finding.checkId)) return false;
-  if (!SENDABLE_SEVERITIES.has(finding.severity)) return false;
+  if (!finding.letterAsk && !SENDABLE_SEVERITIES.has(finding.severity)) return false;
   // The licence finding is an ask only when the number is missing. When it is
   // printed, the action is the homeowner's own lookup.
   if (finding.checkId === 'LICENCE_NUMBER_PRESENT' && finding.severity !== Severity.MISSING_PROTECTION) return false;
@@ -196,6 +196,7 @@ const MAX_POINTS = 10;
 const EMAIL_ORDER = [
   Severity.CONFIRMED_ERROR,
   Severity.EXCEEDS_LEGAL_LIMIT,
+  Severity.FOUND_BY_READING,
   Severity.OUTSIDE_PUBLISHED_RANGE,
   Severity.SALES_PRESSURE,
   Severity.CHANGE_ORDER_RISK,
@@ -211,7 +212,7 @@ function emailRank(finding) {
 // wrong on the page first, because those get conceded rather than argued, and
 // the judgement calls last.
 function renderItem(finding, index) {
-  const lead = LEAD_IN[finding.checkId] || NEUTRAL_LEAD_IN;
+  const lead = finding.letterAsk || LEAD_IN[finding.checkId] || NEUTRAL_LEAD_IN;
   const lines = [`${index + 1}. ${lead}`];
 
   if (QUOTE_EVIDENCE.has(finding.checkId)) {

@@ -1243,6 +1243,12 @@ test('a different lender is a hard mismatch', () => {
   assert.equal(r.mismatches[0].field, 'lender');
 });
 
+test('a lender the reader could not find is a blank, not a different lender', () => {
+  const cd = { lender_name: 'Harborview Lending', property_address: '612 Tillery Bend' };
+  const r = checkTransactionMatch(cd, { lenderName: '<UNKNOWN>', propertyAddress: '612 Tillery Bend' });
+  assert.deepEqual(r, { mismatches: [], sameTransaction: true });
+});
+
 test('the same lender written differently still matches', () => {
   // Corporate suffixes must not create false mismatches.
   const r = checkTransactionMatch(

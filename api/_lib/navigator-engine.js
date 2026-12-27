@@ -32,6 +32,7 @@ const { checkClosingConsistency } = require('./report-consistency');
 const { runDocumentAudit } = require('./closing-service');
 const { buildEmails } = require('./closing-emails');
 const { todayRule } = require('./today-rule');
+const { reviewDocuments, reviewBlock, mergeFindings } = require('./document-review');
 const { rankFindings, Severity } = require('./closing-audit');
 const { extractRentalDocuments } = require('./rental-extract');
 const {
@@ -63,6 +64,14 @@ const {
 } = require('./home-savings-extract');
 
 const ANTHROPIC_MODEL = 'claude-sonnet-5';
+
+// Products sold on reading the customer's documents, and who their letters go
+// to. See api/_lib/document-review.js.
+const REVIEWED = {
+  closing: ['lender', 'settlement'],
+  rental: ['servicer', 'manager', 'insurer'],
+  insurance: ['insurer'],
+};
 
 // How much room the write-up gets, sized to how much there is to write up.
 //
@@ -940,6 +949,10 @@ async function generateNavigatorReport(submissionId) {
     // nothing routed to a party means no letter, and inventing one would spend
     // the customer's credibility with someone they still have to close with.
     let draftedEmails = null;
+    // Set where the product drafts letters, so that they can also carry what the
+    // document review finds.
+    let buildLetters = null;
+    let auditFindings = [];
     // Hoisted so the consistency check below can see what the audit actually
     // computed. The write-up is told "never state a dollar figure that is not
     // present in the findings you were given" — an instruction, which until now
@@ -1066,7 +1079,8 @@ async function generateNavigatorReport(submissionId) {
       closingFindings = ranked;
       closingExtraction = stored.extraction;
 
-      draftedEmails = buildEmails(ranked, {
+      auditFindings = ranked;
+      buildLetters = (findings) => buildEmails(findings, {
         propertyAddress: stored.extraction.property_address,
         closingDate: stored.extraction.closing_date,
         borrowerName: Array.isArray(stored.extraction.borrower_names)
@@ -1184,7 +1198,8 @@ async function generateNavigatorReport(submissionId) {
         const flagged = allFindings.filter((f) => f.severity !== RentalSeverity.WITHIN_NORMS);
         const passed = allFindings.filter((f) => f.severity === RentalSeverity.WITHIN_NORMS);
 
-        draftedEmails = buildRentalEmails(allFindings, {
+        auditFindings = allFindings;
+        buildLetters = (findings) => buildRentalEmails(findings, {
           propertyAddress: (extraction.property || {}).address || null,
           managerName: (extraction.management || {}).company_name || null,
         });
@@ -1841,6 +1856,7 @@ async function generateNavigatorReport(submissionId) {
 
       if (extraction) {
         const ranked = rankInsuranceFindings(audited.findings);
+        auditFindings = ranked;
         const flagged = ranked.filter((f) => f.category !== InsuranceCategory.WITHIN_NORMS);
         const passed = ranked.filter((f) => f.category === InsuranceCategory.WITHIN_NORMS);
 
@@ -2042,6 +2058,17 @@ Say that plainly and early, in the summary and again in missing_or_uncertain: th
 
 Then do what you can. Work only from what is legibly present, flag anything that looks abnormal or above a typical range, and never state a figure you cannot point at in the documents. Do not present any of it as verified.`;
 
+    let review = null;
+    if (REVIEWED[submission.product]) {
+      review = await reviewDocuments(ANTHROPIC_API_KEY, contentBlocks, {
+        found: auditFindings.filter((f) => (f.severity || f.category) !== 'within_norms'),
+        recipients: REVIEWED[submission.product],
+      });
+      review.findings.forEach((f) => { f[`ask${f.recipient[0].toUpperCase()}${f.recipient.slice(1)}`] = true; });
+      auditBlock += reviewBlock(review);
+      if (buildLetters) draftedEmails = buildLetters(mergeFindings(auditFindings, review));
+    }
+
     const taskForThisRun = usedFallbackAnalysis ? FALLBACK_RENTAL_TASK : config.task;
     const systemPrompt = `${taskForThisRun}\n\n${HONESTY_RULES}\n\n${todayRule()}${auditBlock}\n\nRespond ONLY by calling the submit_navigator_report tool.`;
 
@@ -2160,6 +2187,8 @@ Then do what you can. Work only from what is legibly present, flag anything that
     // dollar amount — and silently deleting a customer's sentence on that basis
     // would be worse than the problem. It is logged and recorded, so a pattern
     // shows up in one place instead of one report at a time.
+    if (review) report.document_review = review;
+
     // The engine's own decisions, attached to the stored report so the ledger
     // on navigator-status.html renders from the arithmetic rather than from
     // the prose written about it. A figure shown to the customer and a figure
@@ -2258,11 +2287,13 @@ Then do what you can. Work only from what is legibly present, flag anything that
 
     if (submission.product === 'closing' && closingFindings) {
       try {
-        const { problems, totalImpact } = checkClosingConsistency({
+        const reviewed = JSON.stringify(review);
+        const { problems: all, totalImpact } = checkClosingConsistency({
           report,
           findings: closingFindings,
           extraction: closingExtraction,
         });
+        const problems = all.filter((p) => !reviewed.includes(p.figure));
         report.audit_total_impact = totalImpact;
         if (problems.length) {
           report.consistency_problems = problems;
