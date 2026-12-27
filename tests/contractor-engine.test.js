@@ -105,6 +105,10 @@ function installFetch(plan) {
   const calls = [];
   global.fetch = async (url, init) => {
     const body = JSON.parse(init.body);
+    // The document review has its own tests; here it finds nothing.
+    if (body.tools[0].name === 'submit_document_review') {
+      return { ok: true, json: async () => ({ stop_reason: 'tool_use', content: [{ type: 'tool_use', input: REVIEW }] }) };
+    }
     const toolName = body.tool_choice && body.tool_choice.name;
     calls.push({ toolName, system: body.system, messages: body.messages, max_tokens: body.max_tokens });
     const next = plan.shift();
@@ -120,6 +124,7 @@ function installFetch(plan) {
   return calls;
 }
 
+const REVIEW = { answer: 'Choose neither yet.', calculations: [], findings: [], cautions: [] };
 const EXTRACTION = pressuredHvac();
 const OPENING = {
   headline: 'Four things to settle before you sign.',

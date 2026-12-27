@@ -530,7 +530,9 @@ check(
       charged: total,
       dollarImpact: extras || null,
       impactKind: ImpactKind.EXPOSURE,
-      askManager: true,
+      // Not in the letter: a fee to negotiate at renewal weakens a letter that
+      // asks for overcharges back.
+      askManager: false,
       detail: { feePct, feeAnnual, extras, onGross },
     };
   },

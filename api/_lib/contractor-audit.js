@@ -57,10 +57,13 @@ const Severity = {
   CHANGE_ORDER_RISK: 'change_order_risk',
   SALES_PRESSURE: 'sales_pressure_or_stale_claim',
   VERIFY_YOURSELF: 'verify_yourself',
+  // From api/_lib/document-review.js, never from a check in this file.
+  FOUND_BY_READING: 'found_by_reading',
   WITHIN_NORMS: 'within_norms',
 };
 
 const SEVERITY_ORDER = {
+  [Severity.FOUND_BY_READING]: -1,
   [Severity.CONFIRMED_ERROR]: 0,
   [Severity.EXCEEDS_LEGAL_LIMIT]: 1,
   [Severity.MISSING_PROTECTION]: 2,
@@ -625,7 +628,7 @@ check('PAYMENT_NOT_FRONT_LOADED', 'More than half the price is held until work i
         return {
           checkId: 'PAYMENT_NOT_FRONT_LOADED',
           quote: q.label,
-          title: `${label(q)} holds more than half the price until the work is done`,
+          title: `${label(q)} asks for ${pct}% of the price before work starts`,
           severity: Severity.WITHIN_NORMS,
           evidence: EvidenceKind.DOCUMENT_TERMS,
           actionability: Actionability.NONE,
