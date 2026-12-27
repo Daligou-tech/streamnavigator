@@ -571,6 +571,12 @@
     entry.rows.forEach(function(r){ addRow(el, r[0], r[1]); });
     entry.text.forEach(function(t){ addText(el, 'p', t); });
     appendCitations(el, entry.citations, entry.pinpoint);
+    (entry.sources || []).forEach(function(s){
+      var a = addText(addText(el, 'p', 'Rule: ', 'hoa-source'), 'a', s.label);
+      a.href = s.url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+    });
     return el;
   }
 
@@ -594,14 +600,18 @@
       a.risks.forEach(function(r){
         var li = document.createElement('li');
         addText(li, 'strong', r.concern);
-        if (r.money) addText(li, 'p', r.money);
-        addText(li, 'span', r.source, 'hoa-source');
+        if (r.detail) addText(li, 'p', r.detail);
+        appendCitations(li, r.citations, r.pinpoint);
         ol.appendChild(li);
       });
       host.appendChild(ol);
     }
+    if (a.decisions.length) {
+      addText(host, 'h3', 'Decisions still to come');
+      a.decisions.forEach(function(r){ addRow(host, r[0], r[1]); });
+    }
     addText(host, 'h3', 'What the documents support');
-    addText(host, 'p', 'Facts sorted by the decision they bear on. We do not tell you whether to buy: that is for you and your agent or attorney.', 'hoa-note');
+    addText(host, 'p', 'We do not tell you whether to buy. To cancel or ask for more time, talk to your agent or attorney.', 'hoa-note');
     var grid = document.createElement('div');
     grid.className = 'hoa-risk-grid';
     a.decision.forEach(function(d){
@@ -609,26 +619,35 @@
       card.className = 'hoa-risk-card';
       addText(card, 'div', d.title, 'hoa-window');
       if (d.facts.length) addList(card, d.facts);
-      else addText(card, 'p', 'Nothing we check for was found in these documents.');
+      else addText(card, 'p', 'None of the facts we sort here appear in these documents. The details below may still help.');
       grid.appendChild(card);
     });
     host.appendChild(grid);
-    if (a.ask.length || a.documents.length) {
-      addText(host, 'h3', 'Ask for this today');
-      addList(host, a.documents.concat(a.ask));
-    }
+    if (a.ask) addText(host, 'p', a.ask);
   }
 
   function renderHoaReport(report){
     renderHoaAnswer(report);
     var host = document.getElementById('hoa-blocks');
     host.innerHTML = '';
-    hoaReportView.blocks(report).forEach(function(b){
+    hoaReportView.blocks(report, { cancellationDate: report.cancellation_date }).forEach(function(b){
       var fold = document.createElement('details');
       fold.className = 'hoa-fold';
+      fold.open = b.id === 'checks';
       addText(fold, 'summary', b.title + (b.items && b.items.length > 1 ? ' (' + b.items.length + ')' : ''));
       if (b.items) addList(fold, b.items);
       else b.entries.forEach(function(e){ fold.appendChild(hoaEntry(e)); });
+      if (b.copy) {
+        var copyBtn = addText(fold, 'button', 'Copy message', 'btn btn-ghost btn-sm');
+        copyBtn.type = 'button';
+        copyBtn.addEventListener('click', function(){
+          navigator.clipboard.writeText(b.copy).then(function(){
+            showToast('Copied to clipboard.');
+          }, function(){
+            showToast('Could not copy automatically — select the text manually.');
+          });
+        });
+      }
       host.appendChild(fold);
     });
     document.getElementById('hoa-report').hidden = false;

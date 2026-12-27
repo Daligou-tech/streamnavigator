@@ -192,6 +192,7 @@ function hoaReport(overrides = {}) {
 
 const zlib = require('node:zlib');
 const { REPORT_TOOL } = require('../api/_lib/hoa-engine');
+const { applyHoaFigures } = require('../api/_lib/hoa-figures');
 const { buildReportPdfBuffer } = require('../api/_lib/pdf-report');
 const view = require('../hoa-report-view');
 
@@ -240,6 +241,15 @@ test('every field the engine must return reaches both the page and the PDF', asy
   const cite = [{ document_title: 'Bylaws', page_start: 3, page_end: 3, cited_text: 'quoted' }];
   report.findings[0].citations = cite;
   report.restrictions.leasing.citations = cite;
+  // The building's own fields are shown where the Florida rules can apply, and
+  // each pool by name when there is more than one.
+  const { building } = report.risk_signals;
+  building.in_florida = 'Yes';
+  report.risk_signals.insurance.deductible_percent = 5;
+  report.risk_signals.insurance.citations = cite;
+  for (const part of [building.inspection, building.structural_reserve_study, report.reserve_health.budget]) part.citations = cite;
+  report.reserve_health.pools.push({ name: 'Second pool' });
+  applyHoaFigures(report);
 
   // Shown by the page outside the HOA block, and checked by eye: the headline
   // and its badge. The section emoji has no glyph in the PDF font.
@@ -265,9 +275,19 @@ test('the answer comes first: the bill, the rules, the risks and what to ask', (
   assert.match(text, /Restricted\. Cap: 25% of units\. Cap is full; waitlist of 9 owners/);
   assert.match(text, /Reserves are 23% funded.*Reserve Study/s);
   assert.match(text, /\$84,000 a year into reserves; the study recommends \$198,000/);
-  assert.match(text, /The 2026 minutes/);
-  assert.match(text, /Has the board voted on the roof\?/);
+  assert.match(text, /A message asking for the missing documents and answers/);
+  const letter = doc.getElementById('hoa-blocks').textContent;
+  assert.match(letter, /- The 2026 minutes/);
+  assert.match(letter, /- Has the board voted on the roof\?/);
   assert.doesNotMatch(text, /you should (buy|cancel|walk away)/i);
+});
+
+test('the first screen lists no missing document as a rule, and the lender concern once', () => {
+  const report = hoaReport();
+  report.restrictions.leasing.restricted = 'Not addressed in the documents provided';
+  const a = view.answer(report);
+  assert.ok(!a.rules.some(([label]) => label === 'Renting it out'));
+  assert.equal(JSON.stringify(a).split('Investor concentration').length - 1, 1);
 });
 
 test('restrictions, fees and financing keep their detail', () => {
@@ -280,7 +300,8 @@ test('a concern with no citation is a question, never a listed concern', async (
   const report = hoaReport();
   report.findings.push({ concern: 'The lift may be failing', severity: 'High', detail: 'Seen in a photo.', pinpoint: '', citations: [], uncited: true });
   const blocks = view.blocks(report);
-  assert.equal(blocks.find((b) => b.id === 'findings').entries.length, 1);
+  assert.equal(view.answer(report).risks.length, 1);
+  assert.ok(!blocks.some((b) => b.id === 'findings'));
   assert.match(blocks.find((b) => b.id === 'unsourced').items[0], /The lift may be failing\. Seen in a photo\./);
   assert.match(await pdfText(report), /The lift may be failing/);
 });

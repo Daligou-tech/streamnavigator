@@ -93,7 +93,8 @@ async function main([command, ...rest]) {
     console.log(`Wrote ${Object.keys(PACKAGES).length} packages to ${out}`);
   } else if (command === 'score' && args.length === 2) {
     const raw = fs.readFileSync(args[1], 'utf8');
-    const result = score(args[0], args[1].endsWith('.json') ? JSON.parse(raw) : raw, without);
+    const json = args[1].endsWith('.json') && JSON.parse(raw);
+    const result = score(args[0], json ? json.report || json : raw, without);
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = result.pass ? 0 : 1;
   } else {

@@ -22,6 +22,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { REPORT_TOOL } = require('../api/_lib/hoa-engine');
+const { SCORECARD_TOOL } = require('../api/hoa-scorecard').__internal;
 
 // Walks every object schema, including through array items.
 function eachObjectSchema(node, pathStr, visit) {
@@ -122,4 +123,11 @@ test('the count of sibling object-valued top-level fields is a deliberate number
   assert.deepEqual(objectFields.sort(), [
     'mid_term_risk', 'reserve_health', 'restrictions', 'risk_signals', 'short_term_risk',
   ], 'if this list changed, read the note in buying-whole-response-tag-leak before shipping it');
+});
+
+test('the free check\'s tool meets the same strict rules', () => {
+  eachObjectSchema(SCORECARD_TOOL.input_schema, 'input', (schema, where) => {
+    assert.equal(schema.additionalProperties, false, where);
+    assert.deepEqual([...schema.required].sort(), Object.keys(schema.properties).sort(), where);
+  });
 });

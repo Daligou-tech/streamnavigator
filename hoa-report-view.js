@@ -5,7 +5,7 @@
 // They used to be written separately, and drifted: the PDF, which is the copy
 // most buyers keep, had no concerns and no assessment risk in it, and neither
 // showed the questions to send the HOA that the page sells.
-// tests/hoa-report-coverage.test.js fails if a field the engine must return
+// tests/hoa-report-view.test.js fails if a field the engine must return
 // is missing from either one.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -31,15 +31,21 @@
     });
   }
 
+  // Page references without the quotes, for a block whose passages are quoted
+  // elsewhere on the page.
+  function refs(value) {
+    return cites(value).slice(0, 3).map(function (c) { return { document_title: c.document_title, page_start: c.page_start, page_end: c.page_end }; });
+  }
+
   function isCited(finding) { return list(finding.citations).length > 0; }
 
   function risk(label, r) {
     if (!r) return null;
     return {
       title: label + ': ' + (r.likelihood || 'Cannot assess'),
-      rows: rows([['Estimated cost per unit', rangeOf(r)]]),
+      rows: r.estimate_basis === undefined ? rows([['Estimated cost per unit', rangeOf(r)]]) : [],
       text: [r.rationale, r.basis && 'Basis: ' + r.basis].filter(Boolean),
-      citations: cites(r.citations),
+      citations: refs(r.citations),
     };
   }
 
@@ -77,8 +83,8 @@
       out.push({
         title: 'Financing and resale',
         rows: rows([['FHA / VA', fin.fha_va_status]]),
-        text: list(fin.concerns).concat(fin.detail || []),
-        citations: cites(fin.citations),
+        text: list(fin.concerns).slice(1).concat(fin.detail || []), // the answer shows the first
+        citations: refs(fin.citations),
       });
     }
     return out;
@@ -91,14 +97,6 @@
   function dollars(value) {
     var m = /\$\s*([\d,]+(?:\.\d+)?)/.exec(String(value || ''));
     return m ? Number(m[1].replace(/,/g, '')) : null;
-  }
-
-  // The first sentence of a finding that names a dollar figure, in the
-  // report's own words, so no figure is ever separated from what it measures.
-  function moneySentence(finding) {
-    if (/\$\s*\d/.test(finding.concern || '')) return '';
-    var sentences = String(finding.detail || '').match(/[^.!?]+(?:[.!?](?!\s+[A-Z])[^.!?]*)*[.!?]?/g) || [];
-    return (sentences.filter(function (s) { return /\$\s*\d/.test(s); })[0] || '').trim();
   }
 
   function rangeOf(r) {
@@ -118,6 +116,7 @@
 
     if (pf !== null && pf > 70) ahead.push('Reserves are ' + rh.percent_funded + ' funded.');
     if (paid !== null && advised !== null && paid >= advised) ahead.push('The budget funds reserves at or above what the reserve study recommends.');
+    list(report.looks_sound).forEach(function (s) { ahead.push(s); });
     if (soon.likelihood === 'Unlikely') ahead.push('An assessment in the next 12 months looks unlikely.');
     if (leasing.restricted === 'No restriction found') ahead.push('No limit on renting the unit out was found.');
 
@@ -131,6 +130,11 @@
     if (soon.likelihood === 'Already announced') cancel.push('A special assessment has already been announced.');
     else if (soon.likelihood === 'Likely') cancel.push('An assessment in the next 12 months looks likely.');
     if (pf !== null && pf < 30) cancel.push('Reserves are ' + rh.percent_funded + ' funded, which is widely treated as weak.');
+    if (rh.weakest_pool && rh.weakest_pool.percent < 30) {
+      cancel.push('One reserve pool is weak on its own: ' + list(rh.pool_rows).filter(function (p) { return p[0] === rh.weakest_pool.name; }).map(function (p) { return p.join(', '); })[0] + '.');
+    }
+    var inspected = ((sig.building || {}).inspection || {}).status;
+    if (inspected === 'Repairs required' || inspected === 'Phase two required') cancel.push('A structural inspection result: ' + inspected.toLowerCase() + '.');
     if (sig.material_litigation === true) cancel.push('The documents show significant litigation or a construction-defect claim.');
     if (sig.association_borrowing === true) cancel.push('The association is borrowing.');
     if (sig.insurance_red_flag === true) cancel.push('There is an insurance problem that could pass costs to owners.');
@@ -157,6 +161,50 @@
       + (left === 0 ? 'today' : left === 1 ? '1 day left' : left + ' days left') + '.';
   }
 
+  var MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+  // First and last day of "January 14, 2027" or "January 2027".
+  function span(when) {
+    var m = /^\s*([A-Za-z]+)\s+(?:(\d{1,2}),?\s+)?(\d{4})\s*$/.exec(when || '');
+    var month = m ? MONTHS.indexOf(m[1].toLowerCase()) : -1;
+    if (month < 0) return null;
+    return m[2] ? [Date.UTC(m[3], month, m[2]), Date.UTC(m[3], month, m[2])] : [Date.UTC(m[3], month, 1), Date.UTC(m[3], month + 1, 0)];
+  }
+
+  // Decisions still to come, set against the buyer's own deadline.
+  function decisionsAhead(report, iso) {
+    var cancel = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    var by = cancel ? Date.UTC(cancel[1], cancel[2] - 1, cancel[3]) : null;
+    var day = by === null ? '' : new Date(by).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+    return list(report.upcoming_decisions).map(function (d) {
+      var s = span(d.when);
+      var against = by === null ? 'check this against your cancellation date'
+        : !s ? 'may come after your cancellation date, ' + day
+          : s[0] > by ? 'after your cancellation date, ' + day
+            : s[1] >= by ? 'may fall on or after your cancellation date, ' + day
+              : 'before your cancellation date, ' + day;
+      var source = list(d.citations)[0];
+      return [d.when || 'No date given', d.decision + ': ' + against + '.' + (source ? ' (' + pageRef(source) + ')' : '')];
+    });
+  }
+
+  // A message to the association or listing agent, ready to send. Reports
+  // written before it existed hold plain strings here.
+  function message(report, iso) {
+    function line(item, name) {
+      var source = list(item.citations)[0];
+      return '- ' + (typeof item === 'string' ? item : item[name] || '') + (source ? ' (see ' + pageRef(source) + ')' : '');
+    }
+    var docs = list(report.documents_missing).concat(list((report.checks || {}).ask)).map(function (d) { return line(d, 'document'); });
+    var questions = list(report.questions_for_hoa).map(function (q) { return line(q, 'question'); });
+    if (!docs.length && !questions.length) return [];
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    var by = m ? ' before ' + new Date(Date.UTC(m[1], m[2] - 1, m[3])).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }) : ' as soon as you can';
+    return ['Hello,', 'I am buying a unit in your association and need the following' + by + '.']
+      .concat(docs.length ? ['Please send me:'].concat(docs) : [])
+      .concat(questions.length ? ['Please answer:'].concat(questions) : [])
+      .concat(['Thank you.']);
+  }
+
   // The one-screen answer. `opts.today` adds a countdown; a PDF leaves it out
   // because it is read later.
   function answer(report, opts) {
@@ -166,71 +214,82 @@
       .filter(function (p) { return p[1]; })
       .map(function (p) {
         var range = rangeOf(p[1]);
-        return [p[0], (p[1].likelihood || 'Cannot assess') + (range ? ': ' + range + ' per unit (estimate)' : '. No dollar estimate is possible from these documents')];
+        if (p[1].same_bill_as_short_term === true) return [p[0], (p[1].likelihood || 'Cannot assess') + ': the same bill as above, delayed or paid over time'];
+        return [p[0], (p[1].likelihood || 'Cannot assess') + (range ? ': ' + range + ' per unit (estimate). ' + (p[1].estimate_basis || '') : '. No dollar estimate is possible from these documents')];
       });
     var rules = [];
-    if (leasing.restricted && leasing.restricted !== 'No restriction found') {
+    if (leasing.restricted === 'Restricted' || leasing.restricted === 'Prohibited') {
       rules.push(['Renting it out', [leasing.restricted, leasing.cap && 'Cap: ' + leasing.cap, leasing.current_status,
         leasing.owner_occupancy_requirement && 'Must occupy first: ' + leasing.owner_occupancy_requirement].filter(Boolean).join('. ')]);
     }
     list(rx.use_restrictions).filter(function (u) { return /\bage\b|55|pet|vehicle|parking/i.test(u.topic || ''); }).forEach(function (u) { rules.push([u.topic, u.rule]); });
     if ((report.risk_signals || {}).material_litigation === true) rules.push(['Lawsuits', 'The documents show significant litigation or a construction-defect claim']);
-    list((rx.financeability || {}).concerns).slice(0, 1).forEach(function (c) { rules.push(['Getting a loan', c]); });
 
     return {
       deadline: deadline(opts.cancellationDate, opts.today),
       bill: bill,
       rules: rows(rules),
       risks: list(report.findings).filter(isCited).slice(0, 3).map(function (f) {
-        return { concern: f.concern || '', money: moneySentence(f), source: pageRef(f.citations[0]) };
+        return { concern: f.concern || '', detail: f.detail || '', citations: cites(f.citations), pinpoint: f.pinpoint };
       }),
       decision: decisionFacts(report),
-      ask: list(report.questions_for_hoa).slice(0, 2),
-      documents: list(report.documents_missing).slice(0, 2),
+      decisions: decisionsAhead(report, opts.cancellationDate),
+      ask: message(report).length ? 'A message asking for the missing documents and answers is ready to send, below.' : '',
     };
   }
 
   // [{ id, title, entries: [{ title, tag, rows, text, citations, pinpoint }] }]
   // or, for a plain list, [{ id, title, items: [string] }]. Empty blocks are
   // left out.
-  function blocks(report) {
+  function blocks(report, opts) {
+    var letter = message(report, (opts || {}).cancellationDate);
     var rh = report.reserve_health || {};
     var findings = list(report.findings);
     var reserveRows = rows([
       ['Percent funded', rh.percent_funded], ['Reserve balance', rh.reserve_balance],
       ['Fully funded balance', rh.fully_funded_balance],
+    ].concat(list(rh.pool_rows), [
       ['Contributed each year', rh.annual_contribution],
       ['Study recommends each year', rh.recommended_contribution],
-    ]);
+    ]));
     var basis = report.risk_score_basis;
-    return [
+    // Built by api/_lib/hoa-figures.js, and first because it is what the buyer
+    // paid for. Reports written before it existed do not carry it.
+    var checks = report.checks ? [{ id: 'checks', title: report.checks.title, entries: list(report.checks.entries).map(function (e) {
+      return { title: e.title, rows: rows(e.rows), text: list(e.text), citations: cites(e.citations), pinpoint: e.pinpoint, sources: list(e.sources) };
+    }) }] : [];
+    if (letter.length) {
+      checks.push({ id: 'message', title: 'A message to send to the association or listing agent', copy: letter.join('\n'),
+        entries: [{ title: '', rows: [], text: letter, citations: [] }] });
+    }
+    return checks.concat([
       { id: 'summary', title: 'Summary, and how the risk score was reached', entries: [
         { title: '', rows: rows([['Risk score', report.risk_score]]), text: [report.summary, basis, report.risk_rationale].filter(Boolean), citations: [] },
       ] },
       { id: 'risk', title: 'Special-assessment risk', entries: [
-        risk('Next 12 months', report.short_term_risk), risk('1 to 5 years', report.mid_term_risk),
+        risk('Next 12 months', report.short_term_risk),
+        (report.mid_term_risk || {}).same_bill_as_short_term === true ? null : risk('1 to 5 years', report.mid_term_risk),
       ].filter(Boolean) },
-      { id: 'findings', title: 'Top concerns, with the pages they came from',
-        entries: findings.filter(isCited).map(function (f) {
+      // The first three are in the answer, in full.
+      { id: 'findings', title: 'More concerns, with the pages they came from',
+        entries: findings.filter(isCited).slice(3).map(function (f) {
           return { title: f.concern || '', tag: f.severity, rows: [], text: [f.detail].filter(Boolean),
             citations: cites(f.citations), pinpoint: f.pinpoint };
         }) },
-      { id: 'reserves', title: 'Reserves', entries: reserveRows.length || rh.assessment
-        ? [{ title: '', rows: reserveRows, text: [rh.assessment].filter(Boolean), citations: cites(rh.citations) }] : [] },
+      { id: 'reserves', title: 'Reserves', entries: !report.checks && (reserveRows.length || rh.assessment)
+        ? [{ title: '', rows: reserveRows, text: [rh.assessment].concat(list(rh.notes)).filter(Boolean), citations: cites(rh.citations) }] : [] },
       { id: 'restrictions', title: 'What you can and cannot do with the unit', entries: restrictions(report.restrictions || {}) },
-      { id: 'questions', title: 'Questions to send the HOA, seller or agent', items: list(report.questions_for_hoa) },
       // Real enough to ask about, but the page promises that every concern
       // cites its page, so these are not listed as concerns.
       { id: 'unsourced', title: 'Also worth asking about: we could not tie these to a page',
         items: findings.filter(function (f) { return !isCited(f); }).map(function (f) {
           return [f.concern, f.detail].filter(Boolean).join('. ').replace(/\.\. /g, '. ');
         }) },
-      { id: 'missing', title: 'Documents to ask for', items: list(report.documents_missing) },
       { id: 'closing', title: report.closing_title || 'Before your contingency expires',
         items: String(report.closing_body || '').split('\n').map(function (l) { return l.replace(/^[\s☐□•*-]+/, '').trim(); }).filter(Boolean) },
       { id: 'numbers', title: 'Key numbers', entries: list(report.key_numbers).length
         ? [{ title: '', rows: rows(report.key_numbers.map(function (n) { return [n.label, n.value]; })), text: [], citations: [] }] : [] },
-    ].concat(list(report.sections).map(function (s) {
+    ]).concat(list(report.sections).map(function (s) {
       return { id: 'section', title: s.title || 'More detail', items: list(s.items) };
     })).concat([
       { id: 'uncertain', title: "What we couldn't verify", items: list(report.missing_or_uncertain) },

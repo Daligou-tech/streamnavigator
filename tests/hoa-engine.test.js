@@ -333,11 +333,10 @@ test('risk_score is a typed enum, not free text', () => {
 });
 
 test('the report schema still carries the fields the generic renderer reads', () => {
-  // navigator-status.html renders headline / headline_tag / summary /
-  // key_numbers / sections / missing_or_uncertain / closing_*. The HOA
-  // schema is a superset so that renderer keeps working untouched.
+  // headline and headline_tag are drawn outside the HOA block, and the rest
+  // are read by hoa-report-view.js under the generic names.
   const props = REPORT_TOOL.input_schema.properties;
-  for (const field of ['headline', 'headline_tag', 'summary', 'key_numbers', 'sections', 'missing_or_uncertain', 'closing_title', 'closing_body']) {
+  for (const field of ['headline', 'headline_tag', 'summary', 'missing_or_uncertain', 'closing_title', 'closing_body']) {
     assert.ok(props[field], `generic renderer field "${field}" is missing from the HOA schema`);
   }
 });
@@ -472,16 +471,15 @@ test('generateHoaReport reads each document separately, then synthesises', async
     assert.equal(docBlocks.length, 1, 'one document per evidence stage');
     assert.deepEqual(docBlocks[0].citations, { enabled: true }, 'citations must be enabled or no page numbers exist to harvest');
     assert.equal(docBlocks[0].source.type, 'file');
-    assert.ok(pass.tools.some((t) => t.type === 'code_execution_20260521'));
-    assert.ok(!pass.tools.some((t) => t.name === 'submit_hoa_report'));
+    assert.equal(pass.tools, undefined, 'reading a document needs no tools');
   }
 
   // Synthesis: no documents attached, which is why it is fast; the report
-  // tool, never forced (forcing conflicts with thinking); and a calculator,
-  // because the cross-document arithmetic happens here.
+  // tool, never forced (forcing conflicts with thinking); and no calculator,
+  // because hoa-figures.js does the arithmetic afterwards.
   assert.equal(typeof synthesis.messages[0].content, 'string', 'synthesis works from narratives, not documents');
   assert.ok(synthesis.tools.some((t) => t.name === 'submit_hoa_report'));
-  assert.ok(synthesis.tools.some((t) => t.type === 'code_execution_20260521'));
+  assert.equal(synthesis.tools.length, 1);
   assert.deepEqual(synthesis.tool_choice, { type: 'auto' });
   assert.match(synthesis.messages[0].content, /EVIDENCE TABLE/);
   assert.match(synthesis.messages[0].content, /PER-DOCUMENT ANALYSES/);

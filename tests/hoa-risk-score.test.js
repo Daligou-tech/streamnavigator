@@ -19,7 +19,7 @@ const { scoreRisk, applyComputedRiskScore, RISK_LEVELS } = require('../api/_lib/
 const NO_SIGNALS = {
   unit_count: -1,
   delinquency_rate_pct: -1,
-  annual_dues_per_unit: -1,
+  monthly_dues_per_unit: -1,
   special_assessment_announced: false,
   association_borrowing: false,
   material_litigation: false,

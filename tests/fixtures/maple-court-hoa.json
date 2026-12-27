@@ -20,7 +20,7 @@
     "risk_signals": {
       "unit_count": 84,
       "delinquency_rate_pct": 12.4,
-      "annual_dues_per_unit": 4980,
+      "monthly_dues_per_unit": 415,
       "special_assessment_announced": false,
       "association_borrowing": true,
       "material_litigation": false,
