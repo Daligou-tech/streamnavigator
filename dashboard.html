@@ -1209,6 +1209,28 @@
     if (userPlan === 'family') loadHouseholdSummary();
   }
 
+  // Someone who paid on the bare payment link, without signing in, has a
+  // subscription nobody's account is attached to. If it was paid with this
+  // account's confirmed email, api/claim-subscription.js attaches it. Asked
+  // once per page load, and always before sending anyone to checkout, so
+  // nobody is invited to pay for a plan they already have.
+  let claimCheck = null;
+  async function loadPlanOrClaim(user){
+    await loadPlan(user);
+    if (userPlan !== 'free') return;
+    claimCheck = claimCheck || (async () => {
+      try {
+        const { data: { session } } = await client.auth.getSession();
+        const res = await fetch('/api/claim-subscription', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        });
+        return res.ok && (await res.json()).claimed === true;
+      } catch (err) { return false; }
+    })();
+    if (await claimCheck) await loadPlan(user);
+  }
+
   // Stripe's webhook (server-to-server) is what actually writes the new
   // plan into Supabase after checkout — that's normally a couple of
   // seconds, not instant, and there's no guarantee it beats the browser
@@ -1216,7 +1238,7 @@
   // manually refresh to see it take effect, quietly recheck a few times
   // before settling on "still Free."
   async function loadPlanWithRetry(user){
-    await loadPlan(user);
+    await loadPlanOrClaim(user);
     if (userPlan !== 'free') return;
     const delaysMs = [3000, 6000, 10000];
     for (const delay of delaysMs) {
@@ -1724,7 +1746,8 @@
         // table — it's private to this user by construction (nobody can
         // read another account's session/user object), so there's no RLS
         // policy to get right, and one fewer migration for a single field.
-        const signUpOptions = firstName ? { data: { first_name: firstName } } : undefined;
+        const signUpOptions = { emailRedirectTo: window.location.origin + '/dashboard' };
+        if (firstName) signUpOptions.data = { first_name: firstName };
         const { data, error } = await client.auth.signUp({ email, password, options: signUpOptions });
         if (error) throw error;
         if (data.session) {
@@ -2484,11 +2507,13 @@
     }
     // /streaming's Subscribe button sends visitors here first, because only a
     // signed-in account can put client_reference_id on the Payment Link -- and
-    // without it api/stripe-webhook.js skips the checkout: charged, nothing
-    // unlocked. Once signed in, a free account goes straight on to Stripe.
-    if (window.location.hash === '#subscribe') {
-      history.replaceState(null, '', window.location.pathname + window.location.search);
-      loadPlan(user).then(() => {
+    // without it api/stripe-webhook.js cannot tell whose plan to unlock. Once signed in, a free account goes straight on to Stripe.
+    // Always taken, even with the hash there: a leftover would send someone back
+    // to checkout when they return from paying.
+    const subscribeIntent = takeSubscribeIntent();
+    if (window.location.hash === '#subscribe' || subscribeIntent) {
+      if (window.location.hash === '#subscribe') history.replaceState(null, '', window.location.pathname + window.location.search);
+      loadPlanOrClaim(user).then(() => {
         const a = document.getElementById('upgrade-annual-link');
         if (userPlan === 'free' && a && a.getAttribute('href').indexOf('REPLACE_WITH_') !== 0) {
           window.location.href = a.href;
@@ -2499,7 +2524,23 @@
       });
     }
   }
+  // A new customer leaves this page to confirm their email, and the link in
+  // that email does not carry #subscribe back. Remembered for a day so they
+  // still land on checkout instead of a free dashboard.
+  const SUBSCRIBE_INTENT = 'sn_subscribe_intent';
+  function takeSubscribeIntent(){
+    try {
+      const at = Number(localStorage.getItem(SUBSCRIBE_INTENT));
+      localStorage.removeItem(SUBSCRIBE_INTENT);
+      return Date.now() - at < 24 * 60 * 60 * 1000;
+    } catch (err) { return false; }
+  }
   function showLoggedOut(){
+    if (window.location.hash === '#subscribe') {
+      try { localStorage.setItem(SUBSCRIBE_INTENT, String(Date.now())); } catch (err) { /* private mode: #subscribe still works */ }
+      document.querySelector('.auth-tab[data-mode="signup"]').click();
+      document.getElementById('auth-msg').textContent = 'Create an account, or log in, and we’ll take you to checkout.';
+    }
     authView.hidden = false;
     dashView.hidden = true;
     logoutBtn.hidden = true;
