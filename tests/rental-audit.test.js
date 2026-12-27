@@ -418,3 +418,34 @@ test('collected income is never invented, only read from whichever line carries 
   assert.equal(none.findings.filter((f) => f.checkId === 'OPEX_RATIO').length, 0);
   assert.equal(none.findings.filter((f) => f.checkId === 'REPAIR_RATIO').length, 0);
 });
+
+// --- figures spread across the documents ------------------------------------
+
+test('a mortgage statement and an operating statement together test the debt and the escrow', () => {
+  const { normalizeExtraction } = require('../api/_lib/rental-extract');
+  const documents = (expenses) => normalizeExtraction({
+    income: { net_operating_income: 15252, total_collected: 55940 },
+    expenses,
+    loan: { principal_and_interest_monthly: 1565.42, mortgage_insurance_monthly: 118, escrow_monthly: 920 },
+    insurance: { annual_premium: 4860 },
+    taxes: { annual_amount: 6180 },
+  });
+
+  const result = runRentalAudit(documents([
+    { label: 'Property insurance', category: 'insurance', annual_amount: 4860 },
+    { label: 'Property taxes', category: 'taxes', annual_amount: 6180 },
+  ]));
+  assert.equal(one(result, 'ESCROW_RECONCILES').severity, Severity.WITHIN_NORMS);
+  const debt = one(result, 'DEBT_COVERAGE');
+  // Not $15,989: the escrow pays the taxes and insurance already in the costs.
+  assert.match(debt.title, /\$4,949\.04 a year/);
+  assert.match(debt.basis, /count them twice/);
+
+  const without = one(runRentalAudit(documents([])), 'DEBT_COVERAGE');
+  assert.match(without.title, /\$15,989\.04 a year/, 'escrow is a real extra cost when the statement leaves it out');
+});
+
+test('an escrow is not called wrong when only one of the two bills it pays is known', () => {
+  const result = runRentalAudit({ expenses: [], loan: { escrow_monthly: 920, escrow_taxes_annual: 6180 } });
+  assert.equal(find(result, 'ESCROW_RECONCILES').length, 0);
+});

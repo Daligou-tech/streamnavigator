@@ -335,8 +335,12 @@
     return Object.assign(base, {
       why,
       exposureAnnual: exposure,
-      actOn: ends ? iso(new Date(ends.getTime() - 30 * DAY)) : null,
-      step: ends
+      // A month before the end, or today when that has gone by.
+      actOn: ends ? iso(new Date(Math.max(ends.getTime() - 30 * DAY, today.getTime()))) : null,
+      step: ends && daysBetween(today, ends) < 30
+        ? `Call now and ask what retention rate they can put you on. Say you are comparing `
+          + `providers and you mean it.`
+        : ends
         ? `Call about a month before ${prettyDate(ends)} and ask what retention rate they can `
           + `put you on. Say you are comparing providers and you mean it — this is the one `
           + `conversation on your whole bill stack with the largest number attached to it.`

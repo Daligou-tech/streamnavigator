@@ -322,7 +322,7 @@
   function round2(n) { return Math.round(Number(n) * 100) / 100; }
   function money(n) {
     if (n === null || n === undefined || !isFinite(n)) return null;
-    return '$' + Number(n).toFixed(2).replace(/\.00$/, '');
+    return '$' + Number(n).toFixed(2).replace(/\.00$/, '').replace(/\B(?=(\d{3})+(?!\d))/, ',');
   }
   function toDate(v) {
     if (v instanceof Date) { const d = new Date(v); d.setHours(0, 0, 0, 0); return d; }
