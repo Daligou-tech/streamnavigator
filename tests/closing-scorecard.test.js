@@ -147,7 +147,7 @@ test('only an explicit yes unlocks the 10% bucket', () => {
   assert.equal(normalizeProviderListAnswer(undefined), null);
 });
 
-test('answering no to the provider-list question changes the tolerance outcome', () => {
+test('a shoppable fee is tested against the 10% limit, whether or not a provider list was given', () => {
   const e = cleanExtraction();
   const les = [{
     docId: 'LE1', dateIssued: '2026-01-05', dateReceived: '2026-01-05',
@@ -166,12 +166,11 @@ test('answering no to the provider-list question changes the tolerance outcome',
   const withList = runClosingAudit(e, { loanEstimates: les, answers: { provider_list: 'yes' } });
   const withoutList = runClosingAudit(e, { loanEstimates: les, answers: { provider_list: 'no' } });
 
-  // 600 -> 695 sits inside the 10% band, so with a list there is no violation;
-  // without a list the same increase is tested at zero tolerance.
+  // 600 -> 695 with recording fees unchanged: 850 against 755 x 110% = 830.50.
   assert.equal(byCheck(withList.findings, 'TRID_ZERO_TOLERANCE').length, 0);
-  const zero = byCheck(withoutList.findings, 'TRID_ZERO_TOLERANCE');
-  assert.equal(zero.length, 1);
-  assert.equal(zero[0].dollarImpact, 95);
+  assert.equal(byCheck(withoutList.findings, 'TRID_ZERO_TOLERANCE').length, 0);
+  assert.equal(byCheck(withoutList.findings, 'TRID_TEN_PERCENT')[0].dollarImpact, 19.5);
+  assert.equal(byCheck(withList.findings, 'TRID_TEN_PERCENT')[0].dollarImpact, 19.5);
 });
 
 test('a cure deadline note is produced only when Loan Estimates were supplied', () => {
