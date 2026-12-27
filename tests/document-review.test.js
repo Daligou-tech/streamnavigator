@@ -91,7 +91,7 @@ test('insurance: a new edition is not a dropped form, and 5% more cover does not
     renewal: policy(3291, 432600, ['HO 00 03 03 22 Special Form']),
     prior_policy: policy(2684, 412000, ['HO 00 03 05 11 Special Form', 'HO 04 20 05 11 Additional Amount']),
   });
-  assert.deepEqual(findings.map((f) => f.checkId), ['ENDORSEMENT_DROPPED', 'PREMIUM_ROSE_MORE_THAN_COVERAGE']);
+  assert.deepEqual(findings.map((f) => f.checkId), ['ENDORSEMENT_DROPPED', 'FORM_EDITION_CHANGED', 'PREMIUM_ROSE_MORE_THAN_COVERAGE']);
   assert.match(findings[0].title, /HO 04 20/);
-  assert.match(findings[1].title, /22\.6% while your limits rose 5\.0%/);
+  assert.match(findings[2].title, /22\.6% while your limits rose 5\.0%/);
 });

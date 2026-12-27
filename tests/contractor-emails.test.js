@@ -159,10 +159,8 @@ test('the contractor report reaches the PDF builder in a shape it understands', 
 
   // The headline figure must not sum a published-range distance into money the
   // customer is owed. $4,650 above a national band is not $4,650 anybody owes.
-  const disputed = shaped.key_numbers.find((n) => /Arithmetic and statutory/.test(n.label));
-  assert.ok(disputed, 'the money figure disappeared from the PDF headline numbers');
-  assert.equal(/4,650/.test(disputed.value), false,
-    'a published-range distance was summed into the figure labelled as arithmetic and statutory difference');
-  assert.match(disputed.value, /3,200/,
-    'expected the $200 line error plus the $3,000 statutory overage, and nothing else');
+  const figure = (name) => (shaped.key_numbers.find((n) => n.label === name) || {}).value;
+  assert.equal(figure('Arithmetic errors'), '$200.00');
+  assert.equal(figure('Deposit asked above the legal limit'), '$3,000.00');
+  assert.ok(!shaped.key_numbers.some((n) => /4,650/.test(n.value)));
 });

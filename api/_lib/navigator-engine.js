@@ -328,6 +328,7 @@ Hard rules:
 - When a finding says what the property costs after the loan payments, that yearly figure goes in the first two sentences of the summary and in key_numbers. It is the question the landlord came with.
 - Distinguish hard rules from market norms exactly as the finding's evidence basis does. Arithmetic from the landlord's own documents, a comparison between units in their own building, and a standard lender threshold are things they can hold someone to. A typical range is not — it is a reason to ask a question.
 - Carry each finding's actionability through: something to act on now, something for the next renewal, a capital decision, or something needing another document.
+- When an overcharge repeats every period, say what it adds each month until it is corrected.
 
 HEADLINE AND ORDERING — this determines whether the report reads as work delivered or work not done.
 
@@ -543,6 +544,8 @@ Hard rules:
 - CARRY EACH FINDING'S CATEGORY THROUGH, every time you present it. "coverage_gap" is a protection risk and always leads. "worth_challenging" is a premium or term change the documents do not explain — reproduce the engine's reasoning for why, do not invent your own. "likely_justified" means the documents show more coverage or a lower deductible behind the increase; say that plainly rather than treating it as a problem. "within_norms" is the product working when nothing needs the customer's attention — including a premium that changed by less than this engine's own disclosed materiality threshold, or one that fell.
 - THE DOCUMENTS ARE ATTACHED SO YOU CAN QUOTE THEM, NOT SO YOU CAN AUDIT THEM. You will see coverage lines, dates and figures on the renewal or prior policy that no finding mentions. That is the normal case: a line with no finding simply does not appear in the report. Do not list it, do not total it, and do not create a section to hold it.
 - Carry each finding's actionability through exactly: something to ask the insurer before accepting the renewal, or nothing further needed.
+- When a finding works through a hail claim, give it its own short section straight after the finding that leads: what last year's policy pays, what the renewal pays, and why. Keep its assumptions beside its figures, and never call it an estimate for this home.
+- When the premium finding lists the premium line by line, show every line with its amount and the total. Never say that nothing explains the rise when the lines do; say which line to ask about.
 
 HEADLINE AND ORDERING.
 

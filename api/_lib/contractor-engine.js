@@ -51,7 +51,7 @@ const { claudeFetch } = require('./claude');
 const { sendFailureAlert } = require('./alerts');
 const { failurePatch } = require('./provider-outage');
 const { extractContractorEstimates } = require('./contractor-extract');
-const { runContractorAudit, Severity, Actionability } = require('./contractor-audit');
+const { runContractorAudit, combineRepeats, Severity, Actionability } = require('./contractor-audit');
 const { todayRule } = require('./today-rule');
 const { reviewDocuments, mergeFindings, REVIEW_MODEL } = require('./document-review');
 const { buildContractorEmails } = require('./contractor-emails');
@@ -74,6 +74,11 @@ const WRITEUP_MODEL = REVIEW_MODEL;
 const COVERAGE_FLOOR = 0.6;
 
 const REFUND_STATE_THIN = 'due_thin_result';
+
+const REVIEW_FOCUS = `These are contractors' estimates for work on the customer's own home. As well as the above:
+- Read every numbered term and footnote of every estimate, one at a time. Report each that can raise the price, take away a remedy or cost the customer money: extra work approved verbally or at a markup, price increases after signing, cancellation charges, a warranty that is void or limited, disputes sent to binding arbitration. Put lesser terms of one contractor together in one finding.
+- Carry what one contractor saw at the house over to the other bids. If one inspector found soft decking or counts skylights, say what that means for a bid that covers the decking up, leaves it out or excludes skylights.
+- Test each warranty headline against its own footnote and against the way that same bid does the work.`;
 
 const WRITEUP_TOOL = {
   name: 'write_contractor_report_opening',
@@ -123,7 +128,7 @@ Where coverage is high and little was flagged, say so plainly with the number â€
 actually done and it is what the customer paid for. Where coverage is LOW, the headline must say that the \
 documents, not the contractor, are the limit, and must name what would raise it.
 
-4. Write for someone with a decision to make this week, not for someone reading an audit. Short sentences. No \
+4. Write for someone with a decision to make this week, not for someone reading an audit. American spelling. Short sentences. No \
 throat-clearing, no "in today's market", no "it is important to note". Do not congratulate them for being \
 careful.
 
@@ -273,15 +278,12 @@ async function writeOpening(apiKey, audited, extraction, context) {
 // refund. Those are not the same thing and this function is where they part.
 function fallbackOpening(audited, answer) {
   const flagged = audited.findings.filter((f) => f.severity !== Severity.WITHIN_NORMS);
-  const money = flagged.filter((f) => f.dollarImpact).reduce((s, f) => s + f.dollarImpact, 0);
   return {
     headline: flagged.length
       ? `${flagged.length} thing${flagged.length === 1 ? '' : 's'} to settle before you sign.`
       : `Nothing flagged across ${audited.checksRun} checks.`,
     summary: `${answer ? `${answer} ` : ''}${audited.checksRun} of ${audited.checksTotal} checks that apply to a ${audited.category} estimate ran `
-      + `on your documents. ${flagged.length} produced a finding`
-      + `${money ? `, with ${Math.round(money).toLocaleString('en-US')} dollars of arithmetic, statutory and pricing `
-        + 'difference between them' : ''}. Each one is listed below with the figures it rests on.`,
+      + `on your documents. ${flagged.length} produced a finding. Each one is listed below with the figures it rests on.`,
     do_first: flagged.slice(0, 5).map((f) => f.recommendedAction || f.title),
     generated: 'deterministic_fallback',
   };
@@ -362,6 +364,7 @@ async function generateContractorReport(submissionId) {
       found: audited.findings.filter((f) => f.severity !== Severity.WITHIN_NORMS),
       passed: audited.findings.filter((f) => f.severity === Severity.WITHIN_NORMS),
       recipients: labels,
+      focus: REVIEW_FOCUS,
     });
     review.findings.forEach((f) => {
       f.severity = Severity.FOUND_BY_READING;
@@ -401,7 +404,7 @@ async function generateContractorReport(submissionId) {
         total_price: q.total_price || null,
         license_number: q.license_number || null,
       })),
-      findings: audited.findings,
+      findings: combineRepeats(audited.findings, extraction.quotes),
       emails,
       unreadable: extraction.unreadable || [],
       // Recorded on the report itself so the page can say it without having to

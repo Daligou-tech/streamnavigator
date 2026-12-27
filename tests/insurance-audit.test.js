@@ -192,3 +192,98 @@ test('rankFindings via runInsuranceAudit already orders coverage gaps before wor
   assert.ok(firstCoverageGap < firstWorthChallenging,
     'coverage-gap findings must sort ahead of worth-challenging findings');
 });
+
+// --- the renewal a chatbot tied with, December 2026 --------------------------
+
+const forms = (...labels) => labels.map((label) => ({ label, kind: /Actual Cash/.test(label) ? 'exclusion' : 'endorsement' }));
+const priced = (lines) => Object.entries(lines).map(([label, amount]) => ({ label, amount }));
+function hailCountry() {
+  const deductibles = (wind) => [
+    { label: 'All perils except as noted below', applies_to: 'dwelling', amount: 2500 },
+    { label: 'Windstorm or Hail', applies_to: 'dwelling', ...wind },
+  ];
+  return {
+    prior_policy: {
+      premium_total: 2684, policy_period_start: '02/01/2026', roof_installed_year: 2019,
+      coverages: [{ label: 'A. Dwelling', category: 'dwelling', limit: 412000 }],
+      deductibles: deductibles({ amount: 2500 }),
+      discounts_applied: ['Claim-free 5 year credit'],
+      premium_lines: priced({
+        'Basic premium': 2918, 'HO 04 20 Additional amount, Coverage A': 61, 'HO 04 90 Personal property': 171,
+        'HO 04 95 Water back-up': 65, 'Protective device credit': -96, 'Impact-resistant roof credit': -224,
+        'Claim-free 5 year credit': -211,
+      }),
+      exclusions_endorsements: forms('HO 00 03 05 11 Homeowners 3 - Special Form'),
+    },
+    renewal: {
+      premium_total: 3291, policy_period_start: '02/01/2027', roof_installed_year: 2019,
+      coverages: [{ label: 'A. Dwelling', category: 'dwelling', limit: 432600 }],
+      deductibles: deductibles({ amount: 2, is_percentage: true }),
+      discounts_applied: [],
+      premium_lines: priced({
+        'Basic premium': 3406, 'HO 04 90 Personal property': 186, 'HO 04 95 Water back-up': 42,
+        'Protective device credit': -103, 'Impact-resistant roof credit': -240,
+      }),
+      exclusions_endorsements: forms('HO 00 03 03 22 Homeowners 3 - Special Form',
+        'HO 04 93 05 11 Actual Cash Value Loss Settlement Windstorm Or Hail Losses To Roof Surfacing'),
+    },
+  };
+}
+
+test('the premium increase is broken down to the dollar', () => {
+  const f = one(runInsuranceAudit(hailCountry()), 'PREMIUM_ROSE_MORE_THAN_COVERAGE');
+  assert.match(f.basis, /\+\$488 Basic premium; \+\$211 Claim-free 5 year credit \(no longer on the renewal\); -\$61 HO 04 20/);
+  assert.equal(f.detail.premiumLines.reduce((t, l) => t + l.change, 0), 607);
+  assert.match(f.recommendedAction, /"Basic premium" added \$488/);
+});
+
+test('a line missed on either document stops the breakdown', () => {
+  const x = hailCountry();
+  x.renewal.premium_lines.pop();
+  assert.doesNotMatch(one(runInsuranceAudit(x), 'PREMIUM_ROSE_MORE_THAN_COVERAGE').basis, /Line by line/);
+});
+
+test('a dropped discount carries what it was worth', () => {
+  const f = one(runInsuranceAudit(hailCountry()), 'DISCOUNT_DROPPED');
+  assert.equal(f.dollarImpact, 211);
+});
+
+test('a percentage deductible is compared in dollars, apart from the ordinary one', () => {
+  const f = one(runInsuranceAudit(hailCountry()), 'DEDUCTIBLE_INCREASED');
+  assert.match(f.title, /^Wind and hail/);
+  assert.equal(f.detail.renewalAmount, 8652, '2% of $432,600');
+  assert.equal(f.dollarImpact, 6152);
+});
+
+test('a hail claim is worked through on last year\'s terms and this year\'s', () => {
+  const f = one(runInsuranceAudit(hailCountry()), 'ROOF_CLAIM_EXAMPLE');
+  // By hand: 20,000 - 2,500. Then an 8-year-old roof over 20 and 30 years:
+  // 12,000 - 8,652 = 3,348 and 14,666.67 - 8,652 = 6,015.
+  assert.match(f.title, /about \$17,500 last year, about \$3,348 to \$6,015 on the renewal/);
+  assert.match(f.basis, /round example, not an estimate/);
+  assert.match(f.basis, /Your documents do not say what it uses/);
+  assert.match(f.basis, /\$240 "Impact-resistant roof credit"/);
+  assert.equal(f.category, Category.COVERAGE_GAP);
+});
+
+test('without the roof\'s age only the deductible is worked out, and the report says so', () => {
+  const x = hailCountry();
+  delete x.renewal.roof_installed_year;
+  delete x.prior_policy.roof_installed_year;
+  const f = one(runInsuranceAudit(x), 'ROOF_CLAIM_EXAMPLE');
+  assert.match(f.title, /about \$11,348 on the renewal/);
+  assert.match(f.basis, /lower still/);
+});
+
+test('no hail example when the terms did not get worse', () => {
+  const x = hailCountry();
+  x.renewal.deductibles = x.prior_policy.deductibles;
+  x.renewal.exclusions_endorsements = x.prior_policy.exclusions_endorsements;
+  assert.equal(find(runInsuranceAudit(x), 'ROOF_CLAIM_EXAMPLE').length, 0);
+});
+
+test('a new edition of the same form is a question, not a dropped or added form', () => {
+  const result = runInsuranceAudit(hailCountry());
+  assert.match(one(result, 'FORM_EDITION_CHANGED').basis, /HO 00 03 went from edition 05 11 to 03 22/);
+  assert.equal(find(result, 'ENDORSEMENT_DROPPED').length, 0);
+});

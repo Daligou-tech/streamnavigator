@@ -45,17 +45,17 @@ const LEAD_IN = {
     + 'Could we bring it to the cap?',
   DEPOSIT_AGAINST_NORM: 'The deposit is a large share of the job up front. Could we tie more of it to work completed?',
   PAYMENT_NOT_FRONT_LOADED: 'Could we restructure the payments so they follow milestones I can see?',
-  LICENCE_NUMBER_PRESENT: 'Could you send me your licence number so I can look it up?',
+  LICENCE_NUMBER_PRESENT: 'Could you send me your license number so I can look it up?',
   COMPLETION_DATE_STATED: 'Could we add approximate start and completion dates to the contract?',
   PERMIT_RESPONSIBILITY_NAMED: 'Could you confirm in writing that you pull the permit and that the price includes '
     + 'the fee and the inspection?',
   CHANGE_ORDERS_REQUIRE_WRITING: 'Could we add a line saying no extra work is charged without my written approval '
     + 'in advance?',
-  WARRANTY_SPLIT_STATED: 'Could you put the warranty in writing, in years, for labour and for materials separately?',
+  WARRANTY_SPLIT_STATED: 'Could you put the warranty in writing, in years, for labor and for materials separately?',
   LIEN_WAIVER_ADDRESSED: 'Could we say in the contract that each payment is made against a signed lien waiver?',
   INSURANCE_EVIDENCE: 'Could you have your insurer send me a certificate of insurance directly, with me as '
     + 'certificate holder?',
-  SCOPE_IS_PRICED: 'Could you send the same quote broken into line items — equipment, labour, materials, permit, '
+  SCOPE_IS_PRICED: 'Could you send the same quote broken into line items — equipment, labor, materials, permit, '
     + 'disposal?',
   ALLOWANCES_IDENTIFIED: 'Could we replace the allowance lines with firm prices, or agree now how any overage '
     + 'is priced?',
@@ -111,7 +111,7 @@ function firstSentence(text) {
 
 // What belongs in an email at all.
 //
-// Findings that only the homeowner can act on — look your contractor's licence
+// Findings that only the homeowner can act on — look your contractor's license
 // up, decide whether you want an overlay — are not asks, and a letter padded
 // with them reads as a form letter and gets treated as one. What goes in is
 // what the contractor can answer, change, or put in writing.
@@ -143,7 +143,7 @@ function sendable(finding, quoteLabel) {
   if (!finding) return false;
   if (NOT_SENT_BY_DESIGN.has(finding.checkId)) return false;
   if (!finding.letterAsk && !SENDABLE_SEVERITIES.has(finding.severity)) return false;
-  // The licence finding is an ask only when the number is missing. When it is
+  // The license finding is an ask only when the number is missing. When it is
   // printed, the action is the homeowner's own lookup.
   if (finding.checkId === 'LICENCE_NUMBER_PRESENT' && finding.severity !== Severity.MISSING_PROTECTION) return false;
   if (quoteLabel && finding.quote && finding.quote !== quoteLabel) return false;
@@ -279,7 +279,7 @@ function buildContractorEmails(findings, context) {
     if (paperwork.length) {
       body.push(`${leading.length + 1}. And a few things I would like written into the contract before I sign:`);
       paperwork.forEach((finding) => {
-        body.push(`   - ${LEAD_IN[finding.checkId] || NEUTRAL_LEAD_IN}`);
+        body.push(`   - ${finding.letterAsk || LEAD_IN[finding.checkId] || NEUTRAL_LEAD_IN}`);
       });
       body.push('');
     }

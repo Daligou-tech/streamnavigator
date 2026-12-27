@@ -72,11 +72,21 @@ function policySnapshotSchema(extra) {
             label: { type: 'string', description: 'As printed, e.g. "All Other Perils", "Wind/Hail", "Collision".' },
             applies_to: { type: 'string', enum: COVERAGE_CATEGORIES, description: 'Which coverage category this deductible applies to, classified the same way as coverages above.' },
             amount: { type: 'number' },
-            is_percentage: { type: 'boolean', description: 'True if the deductible is printed as a percentage of a limit rather than a flat dollar amount.' },
+            is_percentage: { type: 'boolean', description: 'True if the deductible is printed as a percentage of a limit rather than a flat dollar amount. Record the percentage itself as the amount, e.g. 2 for 2%.' },
           },
           required: ['label', 'amount'],
         },
       },
+      premium_lines: {
+        type: 'array',
+        description: 'Every line of the itemised premium, when the document prints one: base premium, each endorsement charge, each fee, and each credit as a negative number. Leave out the total. Leave the list empty if only a total is printed.',
+        items: {
+          type: 'object',
+          properties: { label: { type: 'string' }, amount: { type: 'number' } },
+          required: ['label', 'amount'],
+        },
+      },
+      roof_installed_year: { type: 'number', description: 'The year the roof was installed, if printed. Not the year the house was built.' },
       discounts_applied: {
         type: 'array',
         description: 'Discounts the document explicitly names as applied — e.g. "Multi-Policy", "Autopay", "Claims-Free", "Bundling". Do not infer one from a lower premium; only record what is printed by name.',
@@ -84,7 +94,7 @@ function policySnapshotSchema(extra) {
       },
       exclusions_endorsements: {
         type: 'array',
-        description: 'Every named exclusion, endorsement, rider or coverage form listed on the document — the schedule of forms, endorsements, or exclusions section. This is usually a list of codes and short titles; copy the titles.',
+        description: 'Every named exclusion, endorsement, rider or coverage form listed on the document — the schedule of forms, endorsements, or exclusions section. This is usually a list of codes and short titles; copy the form number, edition and title together, e.g. "HO 00 03 05 11 Homeowners 3 - Special Form".',
         items: {
           type: 'object',
           properties: {
@@ -185,7 +195,7 @@ function parseMaybeJson(value) {
   }
 }
 
-const ARRAY_FIELDS = ['coverages', 'deductibles', 'discounts_applied', 'exclusions_endorsements'];
+const ARRAY_FIELDS = ['coverages', 'deductibles', 'premium_lines', 'discounts_applied', 'exclusions_endorsements'];
 
 function normalizeSnapshot(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;

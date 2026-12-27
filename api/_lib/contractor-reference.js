@@ -115,7 +115,7 @@ const DEPOSIT_CAPS = {
     exception: 'A larger deposit is permitted only to cover special-order materials, which the contract has to identify.',
   },
   PA: {
-    label: 'one third of the contract price, plus separately itemised special-order materials',
+    label: 'one third of the contract price, plus separately itemized special-order materials',
     citation: 'Pennsylvania Home Improvement Consumer Protection Act, 73 P.S. section 517.7(e)',
     source: 'https://www.attorneygeneral.gov/wp-content/uploads/2018/01/Act_132_Home_Improvement.pdf',
     // The Act reaches contracts over $5,000.
@@ -123,10 +123,20 @@ const DEPOSIT_CAPS = {
       ? {
         cap: price / 3,
         basis: `Pennsylvania caps the deposit at one third of the contract price — ${usd(price / 3)} here — `
-          + 'plus the separately itemised cost of special-order materials.',
+          + 'plus the separately itemized cost of special-order materials.',
       }
       : null),
     exception: 'Special-order materials may be charged on top of the one-third cap, but the contract must list them separately.',
+  },
+};
+
+// What may be asked for after the deposit. Same statute, separate rule.
+const PROGRESS_PAYMENT_RULES = {
+  CA: {
+    citation: 'California Business and Professions Code section 7159.5(a)(5)',
+    source: 'https://law.justia.com/codes/california/code-bpc/division-3/chapter-9/article-10/section-7159-5/',
+    note: 'California also bars a contractor from asking, after the down payment, for more than the value of the work '
+      + 'done or the materials delivered so far, unless the contractor has posted a bond that covers the job.',
   },
 };
 
@@ -150,18 +160,18 @@ const DEPOSIT_NORM = {
   source: 'Customary practice, not statute. Published guidance clusters at 10%-33% of contract price for residential work.',
 };
 
-// --- contractor licence lookup ---------------------------------------------
+// --- contractor license lookup ---------------------------------------------
 //
 // The highest-value thirty seconds a homeowner can spend, and the one thing
 // this report deliberately does not do on their behalf: we name the board and
-// tell them to look it up, because a licence status read today is worth more
+// tell them to look it up, because a license status read today is worth more
 // than one we read at report time and then printed as though it were still true.
 
 const LICENSE_BOARDS = {
   CA: { name: 'California Contractors State License Board (CSLB)', url: 'https://www.cslb.ca.gov/OnlineServices/CheckLicenseII/CheckLicense.aspx' },
   NV: { name: 'Nevada State Contractors Board', url: 'https://www.nvcontractorsboard.com/' },
   AZ: { name: 'Arizona Registrar of Contractors', url: 'https://roc.az.gov/' },
-  FL: { name: 'Florida DBPR licence search', url: 'https://www.myfloridalicense.com/wl11.asp' },
+  FL: { name: 'Florida DBPR license search', url: 'https://www.myfloridalicense.com/wl11.asp' },
   TX: { name: 'Texas Department of Licensing and Regulation (HVAC and electrical; most other trades are city-licensed)', url: 'https://www.tdlr.texas.gov/LicenseSearch/' },
   NY: { name: 'New York licenses home improvement by county or city — start with your county consumer affairs office', url: 'https://dos.ny.gov/licensing' },
   MD: { name: 'Maryland Home Improvement Commission (MHIC)', url: 'https://www.dllr.state.md.us/license/mhic/' },
@@ -170,15 +180,15 @@ const LICENSE_BOARDS = {
   NJ: { name: 'New Jersey Division of Consumer Affairs home improvement registry', url: 'https://www.njconsumeraffairs.gov/hic' },
   WA: { name: 'Washington L&I "Verify a Contractor"', url: 'https://secure.lni.wa.gov/verify/' },
   OR: { name: 'Oregon Construction Contractors Board', url: 'https://www.oregon.gov/CCB/Pages/index.aspx' },
-  VA: { name: 'Virginia DPOR licence lookup', url: 'https://www.dpor.virginia.gov/LicenseLookup' },
+  VA: { name: 'Virginia DPOR license lookup', url: 'https://www.dpor.virginia.gov/LicenseLookup' },
   NC: { name: 'North Carolina Licensing Board for General Contractors', url: 'https://nclbgc.org/' },
-  GA: { name: 'Georgia Secretary of State licence verification', url: 'https://verify.sos.ga.gov/verification/' },
+  GA: { name: 'Georgia Secretary of State license verification', url: 'https://verify.sos.ga.gov/verification/' },
   CO: { name: 'Colorado licenses most trades at city or county level — ask your local building department', url: 'https://dpo.colorado.gov/' },
   IL: { name: 'Illinois licenses most trades at city or county level — ask your local building department', url: 'https://idfpr.illinois.gov/' },
-  MI: { name: 'Michigan LARA licence verification', url: 'https://www.michigan.gov/lara' },
+  MI: { name: 'Michigan LARA license verification', url: 'https://www.michigan.gov/lara' },
   OH: { name: 'Ohio Construction Industry Licensing Board (HVAC, electrical, plumbing, hydronics)', url: 'https://com.ohio.gov/divisions-and-programs/industrial-compliance' },
-  MN: { name: 'Minnesota Department of Labor and Industry licence lookup', url: 'https://www.dli.mn.gov/business/contractors' },
-  UT: { name: 'Utah DOPL licence search', url: 'https://secure.utah.gov/llv/search/index.html' },
+  MN: { name: 'Minnesota Department of Labor and Industry license lookup', url: 'https://www.dli.mn.gov/business/contractors' },
+  UT: { name: 'Utah DOPL license search', url: 'https://secure.utah.gov/llv/search/index.html' },
   TN: { name: 'Tennessee Board for Licensing Contractors', url: 'https://www.tn.gov/commerce/regboards/contractors.html' },
 };
 
@@ -269,7 +279,7 @@ const TAX_CREDIT_25C = {
 // inventing a comp.
 //
 // `unit` is what the band is per. `low` and `high` bound the installed cost,
-// equipment and labour together.
+// equipment and labor together.
 
 const PRICE_BANDS = {
   hvac_ac_per_ton: {
@@ -278,7 +288,7 @@ const PRICE_BANDS = {
     high: 3400,
     label: 'central air conditioner or heat pump replacement, existing ductwork',
     source: 'Consolidated from 2026 published national cost guides (Angi, This Old House, and the Carrier and Bryant '
-      + 'homeowner pricing guides). Installed cost including equipment, labour and a standard permit.',
+      + 'homeowner pricing guides). Installed cost including equipment, labor and a standard permit.',
     caveat: 'Ductwork replacement, electrical upgrades, zoning, and difficult access all sit outside this band '
       + 'legitimately.',
   },
@@ -355,12 +365,24 @@ const COOLING_OFF = {
     + "contractor's own place of business.",
 };
 
+// States that give an older buyer longer to cancel than the federal rule does.
+const SENIOR_CANCELLATION = {
+  CA: {
+    age: 65,
+    days: 'five',
+    citation: 'California Civil Code section 1689.6; Business and Professions Code section 7159',
+    source: 'https://www.cslb.ca.gov/Consumers/Hire_a_Contractor/Home_Improvement_Contracts/Warnings_And_Exceptions.aspx',
+  },
+};
+
 module.exports = {
   STATES,
   stateName,
   usd,
   DEPOSIT_CAPS,
   DEPOSIT_ESCROW_RULES,
+  PROGRESS_PAYMENT_RULES,
+  SENIOR_CANCELLATION,
   DEPOSIT_NORM,
   LICENSE_BOARDS,
   licenseBoard,

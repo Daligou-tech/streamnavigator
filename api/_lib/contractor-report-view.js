@@ -101,15 +101,15 @@ function keyNumbers(report) {
     });
   }
 
-  // Only the findings whose figure is a discrepancy or a statutory overage.
-  // A published-range distance is not money anyone owes anyone and must not be
-  // summed into a headline that implies it is.
-  const disputed = (report.findings || [])
-    .filter((f) => f.impactKind === 'arithmetic_discrepancy' || f.impactKind === 'amount_above_a_statutory_cap')
+  // Kept apart: an error is money you would overpay, a deposit over the limit is
+  // your own money paid too early. A published-range distance is neither, so it
+  // is not here at all.
+  const total = (kind) => (report.findings || []).filter((f) => f.impactKind === kind)
     .reduce((s, f) => s + (Number(f.dollarImpact) || 0), 0);
-  if (disputed > 0) {
-    out.push({ label: 'Arithmetic and statutory difference', value: money(disputed) });
-  }
+  const errors = total('arithmetic_discrepancy');
+  const overCap = total('amount_above_a_statutory_cap');
+  if (errors > 0) out.push({ label: 'Arithmetic errors', value: money(errors) });
+  if (overCap > 0) out.push({ label: 'Deposit asked above the legal limit', value: money(overCap) });
 
   return out;
 }
@@ -146,7 +146,7 @@ function toGenericReportShape(report) {
         q.label,
         q.contractor_name ? `— ${q.contractor_name}` : null,
         money(q.total_price) ? `— ${money(q.total_price)}` : null,
-        q.license_number ? `— licence ${q.license_number}` : null,
+        q.license_number ? `— license ${q.license_number}` : null,
       ].filter(Boolean).join(' ')),
     });
   }
