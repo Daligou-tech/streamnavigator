@@ -148,7 +148,7 @@ async function chat(product, id) {
   const before = await gatewayBalance(); const t0 = Date.now();
   const r = await claudeFetch('https://api.anthropic.com/v1/messages', { method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': 'unused', 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({ model: 'claude-sonnet-5', max_tokens: 8000, messages: [{ role: 'user', content: [
+    body: JSON.stringify({ model: 'claude-opus-5-5', max_tokens: 12000, messages: [{ role: 'user', content: [
       ...docs.map((d) => ({ type: 'document', title: d.name, source: { type: 'base64', media_type: 'application/pdf', data: d.dataBase64 } })),
       { type: 'text', text: `${JSON.stringify(rest, null, 1)}\n\n${PROMPT}` }] }] }) });
   const b = await r.json();
