@@ -17,6 +17,7 @@
 const { Severity, Actionability } = require('./contractor-audit');
 
 const SEVERITY_HEADING = {
+  [Severity.FOUND_BY_READING]: 'What the documents say, side by side',
   [Severity.CONFIRMED_ERROR]: 'Arithmetic errors on the estimate itself',
   [Severity.EXCEEDS_LEGAL_LIMIT]: 'Above a legal limit, or below a legal minimum',
   [Severity.MISSING_PROTECTION]: 'Protections missing from the contract',
@@ -32,6 +33,7 @@ const SEVERITY_HEADING = {
 // ranked by. Listed explicitly so a new severity cannot silently land at the
 // bottom of the PDF because nobody updated a sort.
 const SECTION_ORDER = [
+  Severity.FOUND_BY_READING,
   Severity.CONFIRMED_ERROR,
   Severity.EXCEEDS_LEGAL_LIMIT,
   Severity.MISSING_PROTECTION,

@@ -51,8 +51,9 @@ const { claudeFetch } = require('./claude');
 const { sendFailureAlert } = require('./alerts');
 const { failurePatch } = require('./provider-outage');
 const { extractContractorEstimates } = require('./contractor-extract');
-const { runContractorAudit, Severity } = require('./contractor-audit');
+const { runContractorAudit, Severity, Actionability } = require('./contractor-audit');
 const { todayRule } = require('./today-rule');
+const { reviewDocuments, mergeFindings } = require('./document-review');
 const { buildContractorEmails } = require('./contractor-emails');
 
 const WRITEUP_MODEL = 'claude-sonnet-5';
@@ -76,8 +77,11 @@ const REFUND_STATE_THIN = 'due_thin_result';
 const WRITEUP_TOOL = {
   name: 'write_contractor_report_opening',
   description: 'Write the opening of the homeowner\'s report from the audit findings.',
+  // Without strict, do_first came back as one long string on a real run.
+  strict: true,
   input_schema: {
     type: 'object',
+    additionalProperties: false,
     properties: {
       headline: {
         type: 'string',
@@ -127,7 +131,10 @@ careful.
 names the contractor. When a finding says the quotes trade off, say what each is better at. The customer has to \
 choose between them. Do not state how many findings there are.
 
-6. do_first is ordered by what saves the most money or risk first, and each entry must trace to a finding.
+6. When THE ANSWER TO THE CUSTOMER is given, the headline and the first sentence of the summary say the same \
+thing. That is what they came to find out.
+
+7. do_first is ordered by what saves the most money or risk first, and each entry must trace to a finding.
 
 Respond only by calling write_contractor_report_opening.`;
 
@@ -174,6 +181,7 @@ function buildWriteupPrompt(audited, extraction, context) {
     `TRADE: ${audited.category}`,
     context.state ? `STATE: ${context.state}` : null,
     `ESTIMATES UPLOADED: ${JSON.stringify(quotes)}`,
+    context.answer ? `THE ANSWER TO THE CUSTOMER: ${context.answer}` : null,
     '',
     `COVERAGE: ${audited.checksRun} of ${audited.checksTotal} checks that apply to a ${audited.category} estimate `
       + 'ran on these documents. This figure goes in the summary on every report. It is the number that separates '
@@ -349,6 +357,18 @@ async function generateContractorReport(submissionId) {
     }
 
     const audited = runContractorAudit(extraction, context);
+    const labels = extraction.quotes.map((q) => q.label);
+    const review = await reviewDocuments(ANTHROPIC_API_KEY, contentBlocks, {
+      found: audited.findings.filter((f) => f.severity !== Severity.WITHIN_NORMS),
+      recipients: labels,
+    });
+    review.findings.forEach((f) => {
+      f.severity = Severity.FOUND_BY_READING;
+      f.actionability = Actionability.BEFORE_SIGNING;
+      if (labels.includes(f.recipient)) f.quote = f.recipient;
+    });
+    audited.findings = mergeFindings(audited.findings, review);
+    context.answer = review.answer;
     const emails = buildContractorEmails(audited.findings, { quotes: extraction.quotes });
 
     let opening;

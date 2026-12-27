@@ -160,6 +160,14 @@ function normalizedLabel(s) {
   return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
+// "HO 00 03 05 11" and "HO 00 03 03 22" are two editions of one form. Only the
+// form number says whether a form was added or dropped.
+function formKey(s) {
+  const text = normalizedLabel(s);
+  const m = /^([a-z]{2} \d{2} \d{2}) \d{2} \d{2}\b/.exec(text);
+  return m ? m[1] : text;
+}
+
 // --- the audit ---------------------------------------------------------------
 
 function rankFindings(findings) {
@@ -368,14 +376,14 @@ function runInsuranceAudit({ renewal, prior_policy: priorPolicy }) {
   let droppedEndorsements = [];
   if (arr(r.exclusions_endorsements).length || (p && arr(p.exclusions_endorsements).length)) {
     checksRun += 1;
-    const priorLabels = new Set(arr(p && p.exclusions_endorsements).map((e) => normalizedLabel(e.label)));
-    const renewalLabels = new Set(arr(r.exclusions_endorsements).map((e) => normalizedLabel(e.label)));
+    const priorLabels = new Set(arr(p && p.exclusions_endorsements).map((e) => formKey(e.label)));
+    const renewalLabels = new Set(arr(r.exclusions_endorsements).map((e) => formKey(e.label)));
 
     if (p) {
       newExclusions = arr(r.exclusions_endorsements)
-        .filter((e) => e.kind === 'exclusion' && !priorLabels.has(normalizedLabel(e.label)));
+        .filter((e) => e.kind === 'exclusion' && !priorLabels.has(formKey(e.label)));
       droppedEndorsements = arr(p.exclusions_endorsements)
-        .filter((e) => e.kind === 'endorsement' && !renewalLabels.has(normalizedLabel(e.label)));
+        .filter((e) => e.kind === 'endorsement' && !renewalLabels.has(formKey(e.label)));
     }
 
     for (const item of newExclusions) {
@@ -420,6 +428,12 @@ function runInsuranceAudit({ renewal, prior_policy: priorPolicy }) {
   const materialityBasis = `${money(Math.abs(premiumDelta))} (${pct(Math.abs(premiumPct === null ? 0 : premiumPct))}) `
     + `${premiumDelta >= 0 ? 'increase' : 'decrease'}, from ${money(priorPremiumValue)} to ${money(renewalPremium)}`
     + (priorPremiumSource === 'renewal_notice_stated' ? ', based on the prior premium your renewal notice itself states' : '.');
+
+  // Higher limits explain a premium that rose about as much as they did, and
+  // only when nothing else was taken away.
+  const biggestRise = Math.max(0, ...coverageIncreased.map((c) => c.renewalLimit / c.priorLimit - 1));
+  const premiumOutranLimits = premiumPct !== null && premiumPct > biggestRise + MATERIAL_CHANGE_THRESHOLD;
+  const somethingLost = newExclusions.length + droppedEndorsements.length + discountsDropped.length + deductibleIncreased.length > 0;
 
   const isMaterial = premiumPct !== null && Math.abs(premiumPct) >= MATERIAL_CHANGE_THRESHOLD;
 
@@ -472,6 +486,20 @@ function runInsuranceAudit({ renewal, prior_policy: priorPolicy }) {
       recommendedAction: 'Ask your insurer directly what accounts for the increase, since you are both paying more and carrying more risk yourself.',
       dollarImpact: premiumDelta,
       detail: { premiumPct, deductibleIncreased },
+    });
+  } else if (coverageIncreased.length && (premiumOutranLimits || somethingLost)) {
+    const biggest = pct(biggestRise);
+    findings.push({
+      checkId: 'PREMIUM_ROSE_MORE_THAN_COVERAGE',
+      title: `Premium rose ${pct(premiumPct)} while your limits rose ${biggest}`,
+      category: Category.WORTH_CHALLENGING,
+      evidence: EvidenceKind.INTERNAL_ARITHMETIC,
+      actionability: Actionability.ASK_INSURER,
+      basis: `Your premium changed by ${materialityBasis.replace(/\.$/, '')}, while the largest rise in any coverage limit was ${biggest}.`
+        + (somethingLost ? ' The same renewal takes away protection or a discount you had, as listed in this report.' : ''),
+      recommendedAction: 'Ask your insurer what the rest of the increase is for, and get at least one competing quote on the coverage you had.',
+      dollarImpact: premiumDelta,
+      detail: { premiumPct, coverageIncreased },
     });
   } else if (coverageIncreased.length || deductibleDecreased.length) {
     findings.push({

@@ -1528,7 +1528,12 @@ const isCustomer = (o) => Boolean(o && o.value_source === 'customer');
 // comparison over a middle initial, and "123 Main Street" vs "123 Main St"
 // did the same to a purchase contract for the correct property.
 
+// A name the reader could not find comes back as "<UNKNOWN>". That is a blank,
+// not a different lender.
+const BLANK_NAME = /^\W*(unknown|none|null|n\/?a|not (stated|shown|listed|given|provided|found|visible))\W*$/i;
+
 const normOrg = (v) => String(v || '')
+  .replace(BLANK_NAME, '')
   .toLowerCase()
   .replace(/\b(llc|l\.l\.c|inc|incorporated|corp|corporation|company|co|na|n\.a|bank|savings|mortgage|lending|financial|group|the)\b/g, ' ')
   .replace(/[^a-z0-9 ]/g, ' ')
