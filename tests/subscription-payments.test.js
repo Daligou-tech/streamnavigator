@@ -11,7 +11,7 @@ const SECRET = 'whsec_test';
 Object.assign(process.env, {
   STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: SECRET,
   SUPABASE_URL: 'https://db.invalid', SUPABASE_SERVICE_ROLE_KEY: 'service',
-  RESEND_API_KEY: 're_x', RESEND_FROM_EMAIL: 'from@example.com', ALERT_EMAIL_TO: 'owner@example.com',
+  RESEND_API_KEY: 're_x', RESEND_FROM_EMAIL: 'from@example.com',
 });
 
 let stripeData;
@@ -64,7 +64,7 @@ async function deliver(type, object, { dbStatus = 201, emailOk = true } = {}) {
     const body = JSON.parse(init.body);
     if (String(url).includes('resend.com')) {
       emails.push(body);
-      const ok = emailOk || body.to === 'owner@example.com';
+      const ok = emailOk || body.to === 'hello@streamnavigator.ai';
       return { ok, status: ok ? 200 : 500, text: async () => '' };
     }
     writes.push({ url: String(url), body });
@@ -105,7 +105,7 @@ test('a buyer who was not signed in is told how to turn the plan on', async () =
 test('a person is alerted when that buyer cannot be emailed', async () => {
   for (const [session, options] of [[checkout(), { emailOk: false }], [checkout({ customer_details: null }), {}]]) {
     const { emails } = await deliver('checkout.session.completed', session, options);
-    const alert = emails.find((e) => e.to === 'owner@example.com');
+    const alert = emails.find((e) => e.to === 'hello@streamnavigator.ai');
     assert.match(alert.text, /cs_1/);
   }
 });
@@ -179,6 +179,7 @@ test('nothing is given away', async () => {
     'a different email': { customers: [{ id: 'cus_1', email: 'other@example.com' }] },
     'a subscription that ended': { status: 'canceled' },
     'one that unlocks another account': { taken: [{ user_id: 'user-2' }] },
+    'a plan this account lost for not paying': { status: 'past_due', own: { plan: 'free', stripe_subscription_id: 'sub_1' } },
     'an account that already has a plan': { own: { plan: 'pro' } },
   };
   for (const [name, state] of Object.entries(cases)) {
