@@ -1261,8 +1261,7 @@ check('QUOTES_COMPARED', 'Your competing quotes are compared against each other'
       evidence: EvidenceKind.CROSS_QUOTE,
       actionability: spread >= 1 ? Actionability.BEFORE_SIGNING : Actionability.NONE,
       basis: `${rows}. The spread is ${money(spread)}, or ${pct}% of the lowest. This is the only price comparison in `
-        + 'your report drawn from your own market rather than from a published average — two contractors bidding the '
-        + 'same house in the same month.',
+        + 'your report drawn from your own market rather than from a published average.',
       recommendedAction: spread >= 1
         ? 'A spread this size is almost always a scope difference before it is a pricing difference. Work through '
           + 'the apples-to-apples finding below before you conclude anyone is expensive.'
@@ -1364,6 +1363,15 @@ function whoToAsk(x, dims) {
     if (lowWins.length) {
       return 'Neither quote is better on everything. Write down the one scope you want, using the better term from '
         + 'each, and ask both contractors to requote on exactly that. Then the prices can be compared.';
+    }
+  }
+  if (priced.length > 2) {
+    const low = priced.reduce((a, b) => (contractPrice(b) < contractPrice(a) ? b : a));
+    const ranked = dims.filter((d) => d.moreIsBetter);
+    const score = (d, q) => d.moreIsBetter((d.values.find((v) => v.label === q.label) || {}).value);
+    if (ranked.length && ranked.every((d) => priced.every((q) => score(d, low) >= score(d, q)))) {
+      return `${label(low)} is the cheapest quote and none of the others beats it on ${ranked.map((d) => d.name).join(', ')}. `
+        + 'Ask anyone dearer what their extra money buys, and whether they will match both the specification and the price.';
     }
   }
   return 'Take the differences to the cheaper contractor first, not the dearer one. Ask them to '
