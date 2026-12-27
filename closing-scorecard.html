@@ -551,7 +551,7 @@ footer{padding:42px 0 56px;font-size:.87rem;color:var(--ink-soft)}
     const originalText = btn.textContent;
     btn.textContent = 'Saving your answers…';
     btn.style.pointerEvents = 'none';
-    if (window.reportsAvailable && !(await window.reportsAvailable())) {
+    if (window.reportsAvailable && !(await window.reportsAvailable('closing'))) {
       showError('Reports are temporarily unavailable',
         'You have not been charged. Please try again later.', 'pay-error');
       btn.textContent = originalText;

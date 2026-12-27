@@ -3,7 +3,7 @@
 // the question cannot be answered, the links stay hidden.
 (function () {
   'use strict';
-  fetch('/api/report-availability')
+  fetch('/api/report-availability?product=hoa')
     .then(function (r) { return r.json(); })
     .then(function (d) {
       if (!d || d.available !== true) return;
