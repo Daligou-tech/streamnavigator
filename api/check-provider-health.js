@@ -52,7 +52,7 @@ module.exports = async function handler(req, res) {
     const open = await readOutage(bucket);
     let alerted = null;
 
-    if (!health.ok && (!open || open.reason !== health.reason)) {
+    if (!health.ok && !health.unverified && (!open || open.reason !== health.reason)) {
       const outage = { reason: health.reason, since: open ? open.since : new Date().toISOString() };
       if (await sendOutageAlert(outage)) {
         const { error } = await bucket.upload(STATE_PATH, JSON.stringify(outage), {
