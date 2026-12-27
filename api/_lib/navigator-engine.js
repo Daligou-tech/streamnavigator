@@ -110,8 +110,13 @@ You have no live internet, database, or document-lookup access beyond what is gi
 const REPORT_TOOL = {
   name: 'submit_navigator_report',
   description: 'Submit the structured Navigator report for this submission.',
+  // Without strict, the model sometimes writes the rest of the report as tagged
+  // text inside one field. reportLooksContaminated() then rejects it, and on
+  // Property Tax that happened on every attempt.
+  strict: true,
   input_schema: {
     type: 'object',
+    additionalProperties: false,
     properties: {
       headline: {
         type: 'string',
@@ -130,6 +135,7 @@ const REPORT_TOOL = {
         description: 'Zero to six of the most important numbers in this report, each a short label + value pair. Omit entirely if no numbers are meaningful here, rather than inventing placeholders.',
         items: {
           type: 'object',
+          additionalProperties: false,
           properties: {
             label: { type: 'string' },
             value: { type: 'string' },
@@ -142,6 +148,7 @@ const REPORT_TOOL = {
         description: 'The body of the report, broken into labeled sections appropriate to this specific submission (e.g. what to cancel, what changed, what to ask, warning signs, what is missing, an action checklist). Use as many sections as make sense — do not force a fixed set that does not fit this submission.',
         items: {
           type: 'object',
+          additionalProperties: false,
           properties: {
             icon: { type: 'string', description: 'A single emoji representing this section.' },
             title: { type: 'string' },
@@ -380,8 +387,6 @@ Then a section for the lines the engine would not decide — the shared plans, t
 Then, if the engine found duplicate coverage, one short section naming it — without recommending which one to drop, because the engine does not know what they use each for and neither do you.
 
 Close with a plain list of what this did not do: we did not look at their accounts, we do not know what anything will cost if they come back, some of these decisions are theirs, and acting on all of it will take them about an hour.
-
-Use key_numbers for the confirmed total, the conditional total, the monthly spend, and the number of lines reviewed — and label each so its kind is unmistakable.
 
 State plainly that this is automated analysis, not financial advice, and that we cannot cancel anything on their behalf.`,
   },
@@ -1497,8 +1502,9 @@ async function generateNavigatorReport(submissionId) {
               + JSON.stringify(a.overlaps, null, 1)
             : '',
           '',
-          'TOTALS — the headline savings figure is confirmedAnnual and nothing else. Never add',
-          'these together. conditionalAnnual is cycles skipped, not a year. atRiskAnnual is shown',
+          'TOTALS — for your understanding only. The headline, the summary and the key numbers are',
+          'written by our own code after you finish, so do not state any total, sum or combined',
+          'saving anywhere in the sections or the closing block. conditionalAnnual is cycles skipped, not a year. atRiskAnnual is shown',
           'and never counted. unpricedLines have no figure at all and must not be given one.',
           JSON.stringify({
             lineCount: a.lineCount,
@@ -2156,6 +2162,7 @@ Then do what you can. Work only from what is legibly present, flag anything that
     // the engine computed must be the same figure.
     if (submission.product === 'subscriptions' && subscriptionAnalysis) {
       report.subscription_analysis = subscriptionAnalysis;
+      Object.assign(report, subscriptionEngine.reportOpening(subscriptionAnalysis));
     }
 
     if (submission.product === 'insurance' && insuranceAnalysis) {

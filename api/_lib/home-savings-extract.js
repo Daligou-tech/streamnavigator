@@ -441,7 +441,7 @@ function merge(typedBills, extraction) {
       bill.evidence.standardRate = { label: 'Rate after promotion', amount: standard };
     }
 
-    // --- H3 instalment: "24 of 24" settles paid-off deterministically
+    // --- H3 instalment: "24 of 24" is the last payment, not an overcharge
     const inst = lines.filter((li) => li.category === Category.INSTALMENT && li.amount > 0);
     if (inst.length) {
       bill.deviceInstalment = true;
@@ -449,13 +449,20 @@ function merge(typedBills, extraction) {
       bill.evidence.instalment = inst.map((l) => ({ label: l.label, amount: l.amount }));
       const p = ex.instalmentPayments;
       if (confident(p) && typeof p.made === 'number' && typeof p.total === 'number'
-          && p.total > 0 && p.made >= p.total) {
-        // The bill says the agreement is complete and is still charging for
-        // it. Nobody has to remember anything for this one.
-        bill.devicePaidOff = true;
-        bill.evidence.devicePaidOff = {
-          label: `Payment ${p.made} of ${p.total}`, note: 'the agreement is complete',
-        };
+          && p.total > 0) {
+        const label = `Payment ${p.made} of ${p.total}`;
+        if (p.made <= p.total && bill.devicePaidOff === true) {
+          disagreements.push({
+            provider: ex.provider, field: 'devicePaidOff',
+            youSaid: 'the device is paid off', billSays: label,
+            note: 'We used the statement and did not count this as a saving.',
+          });
+        }
+        // Only a count past the total proves the device is being billed after
+        // it was paid for. At the total, this is the last payment that is owed.
+        bill.devicePaidOff = p.made > p.total;
+        bill.deviceLastPayment = p.made === p.total;
+        bill.evidence.devicePaidOff = { label };
       }
     } else if (ex.lineItems.length && bill.deviceInstalment !== true) {
       bill.deviceInstalment = false;

@@ -102,8 +102,7 @@ const xfinity = (doc) => {
 
    Verizon wireless. Plants:
      H3  Device Payment Agreement $27.08/mo, printed "Payment 24 of 24"
-           -> the agreement is COMPLETE and still billing
-           -> $324.96/yr CONFIRMED, with nobody having to remember it
+           -> the LAST payment owed: mentioned, and never counted as a saving
      H6  Autopay Discount present -> check runs and PASSES, no finding
      H4  Device Protection $17.00 -> a QUESTION, never a finding
    TRAP: Federal Universal Service and Regulatory Recovery are pass-through.
@@ -155,8 +154,8 @@ const verizon = (doc) => {
   console.log('');
   console.log('GROUND TRUTH — what a correct run must produce:');
   console.log('  H1 Xfinity gateway rental .......... $180.00/yr  CONFIRMED');
-  console.log('  H3 Verizon device, "24 of 24" ...... $324.96/yr  CONFIRMED');
-  console.log('  -> confirmedAnnual ................. $504.96');
+  console.log('  H3 Verizon device, "24 of 24" ...... last payment, not a saving');
+  console.log('  -> confirmedAnnual ................. $180.00');
   console.log('  H2 Xfinity promo ends 2026-12-01 ... $180.00/yr  AT RISK, never counted');
   console.log('  H6 Xfinity: no autopay discount .... question, NO figure');
   console.log('  H6 Verizon: autopay present ........ check ran and PASSED');

@@ -73,17 +73,15 @@ test('H1 finds the gateway rental and prices it from the bill', () => {
   assert.ok(f.offset && f.offset.low > 0, 'and states the purchase it requires');
 });
 
-test('H3 reads "Payment 24 of 24" and needs nobody to remember it', () => {
+test('H3 reads "Payment 24 of 24" as the last payment, never as a saving', () => {
   const t = TRUTH.findings.H3;
   const f = findingFor('H3');
-  assert.ok(f, 'a completed agreement still being billed must be found');
+  assert.ok(f, 'the last payment must be mentioned');
   assert.equal(f.bill, t.bill);
   assert.equal(f.amount, t.annual);
   assert.equal(f.kind, t.kind);
-  // The customer never answered devicePaidOff. The statement did.
-  assert.equal(FIXTURE._typedByCustomer[1].devicePaidOff, undefined);
-  assert.equal(merged.bills[1].devicePaidOff, true);
-  assert.match(f.step, /credited back/);
+  assert.equal(merged.bills[1].devicePaidOff, false);
+  assert.match(f.step, /gone from your next bill/);
 });
 
 test('H2 dates the promotion and never counts it', () => {

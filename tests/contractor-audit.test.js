@@ -137,6 +137,25 @@ test('two quotes are compared on scope as well as on price', () => {
   assert.match(apples.basis, /warranty on labour/);
 });
 
+test('the cheaper quote is never told to match a dearer one it already beats', () => {
+  const hvac = (label, price, years, type, seer2, indoor) => ({
+    label, contractor_name: label, total_price: price, warranty_labor_years: years,
+    hvac: { system_type: type, seer2, indoor_unit_included: indoor },
+  });
+  const ask = (...quotes) => one(runContractorAudit({ category: 'HVAC', quotes }, { state: 'CA' }), 'QUOTES_ARE_APPLES_TO_APPLES');
+
+  const f = ask(hvac('Quote 1', 14850, 1, 'split system AC', 14.5, false), hvac('Quote 2', 13900, 5, 'heat pump', 15.2, true));
+  assert.match(f.recommendedAction, /^Quote 2.* is the cheaper quote and also the better one/);
+  assert.match(f.recommendedAction, /Ask Quote 1.* what the extra \$950\.00 buys/);
+  assert.match(f.basis, /cools only.*heats and cools/, 'an air conditioner and a heat pump are not the same purchase');
+
+  const mixed = ask(hvac('Quote 1', 14850, 10, 'heat pump', 14.5, true), hvac('Quote 2', 13900, 5, 'heat pump', 15.2, true));
+  assert.match(mixed.recommendedAction, /Neither quote is better on everything/);
+
+  const usual = ask(hvac('Quote 1', 14850, 10, 'heat pump', 16, true), hvac('Quote 2', 13900, 5, 'heat pump', 15.2, true));
+  assert.match(usual.recommendedAction, /cheaper contractor first/);
+});
+
 test('the clean quote in a two-quote comparison is not manufactured a problem', () => {
   const result = runContractorAudit(twoRoofs(), { state: 'FL', signedAtHome: false });
   const apexFlagged = result.findings.filter(

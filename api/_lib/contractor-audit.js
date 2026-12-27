@@ -1277,35 +1277,43 @@ function comparableDimensions(x) {
   const dims = [];
   const q = arr(x.quotes);
 
-  const add = (name, getter, describe) => {
+  // moreIsBetter turns a value into a number that can be ranked. It is set only
+  // where one side really is the better specification.
+  const add = (name, getter, describe, moreIsBetter) => {
     const values = q.map((quote) => ({ label: quote.label, value: getter(quote) }));
     const known = values.filter((v) => v.value !== null && v.value !== undefined && v.value !== '' && v.value !== 'not_mentioned');
     if (known.length < 2) return;
     const distinct = new Set(known.map((v) => String(v.value)));
     if (distinct.size < 2) return;
-    dims.push({ name, values: known, describe: describe(known) });
+    dims.push({ name, values: known, describe: describe(known), moreIsBetter });
   };
 
   add('warranty on labour', (quote) => num(quote.warranty_labor_years),
-    (known) => known.map((v) => `${v.label}: ${v.value} year${v.value === 1 ? '' : 's'}`).join(', '));
+    (known) => known.map((v) => `${v.label}: ${v.value} year${v.value === 1 ? '' : 's'}`).join(', '), Number);
   add('warranty on materials', (quote) => num(quote.warranty_materials_years),
-    (known) => known.map((v) => `${v.label}: ${v.value} year${v.value === 1 ? '' : 's'}`).join(', '));
+    (known) => known.map((v) => `${v.label}: ${v.value} year${v.value === 1 ? '' : 's'}`).join(', '), Number);
   add('permit', (quote) => quote.permit,
     (known) => known.map((v) => `${v.label}: ${String(v.value).replace(/_/g, ' ')}`).join(', '));
   add('disposal and haul-away', (quote) => quote.haul_away_disposal,
     (known) => known.map((v) => `${v.label}: ${String(v.value).replace(/_/g, ' ')}`).join(', '));
 
   if (x.category === 'HVAC') {
+    add('type of system', (quote) => {
+      const type = (quote.hvac || {}).system_type;
+      if (/heat pump/i.test(type || '')) return 'heat pump (heats and cools)';
+      if (/\bac\b|air condition/i.test(type || '')) return 'air conditioner (cools only)';
+      return null;
+    }, (known) => known.map((v) => `${v.label}: ${v.value}`).join(', '));
     add('system size', (quote) => num((quote.hvac || {}).tons),
       (known) => known.map((v) => `${v.label}: ${v.value} tons`).join(', '));
     add('efficiency (SEER2)', (quote) => num((quote.hvac || {}).seer2),
-      (known) => known.map((v) => `${v.label}: ${v.value} SEER2`).join(', '));
+      (known) => known.map((v) => `${v.label}: ${v.value} SEER2`).join(', '), Number);
     add('refrigerant', (quote) => (quote.hvac || {}).refrigerant,
       (known) => known.map((v) => `${v.label}: ${v.value}`).join(', '));
     add('indoor unit replaced', (quote) => {
       const v = (quote.hvac || {}).indoor_unit_included;
       return v === undefined ? null : (v ? 'yes' : 'no');
-    }, (known) => known.map((v) => `${v.label}: ${v.value}`).join(', '));
+    }, (known) => known.map((v) => `${v.label}: ${v.value}`).join(', '), (v) => (v === 'yes' ? 1 : 0));
     add('ductwork', (quote) => (quote.hvac || {}).ductwork,
       (known) => known.map((v) => `${v.label}: ${String(v.value).replace(/_/g, ' ')}`).join(', '));
   }
@@ -1330,6 +1338,34 @@ function comparableDimensions(x) {
       (known) => known.map((v) => `${v.label}: ${v.value}`).join(', '));
   }
   return dims;
+}
+
+// Who to take the differences to depends on which quote is the better one.
+// Telling a homeowner to ask the cheaper contractor to match the dearer one is
+// backwards when the cheaper quote already has the better equipment.
+function whoToAsk(x, dims) {
+  const priced = arr(x.quotes).filter((q) => contractPrice(q));
+  if (priced.length === 2 && contractPrice(priced[0]) !== contractPrice(priced[1])) {
+    const [low, high] = [...priced].sort((a, b) => contractPrice(a) - contractPrice(b));
+    const ranked = dims.filter((d) => d.moreIsBetter);
+    const lead = (d) => {
+      const of = (q) => d.moreIsBetter(d.values.find((v) => v.label === q.label).value);
+      return of(low) - of(high);
+    };
+    const lowWins = ranked.filter((d) => lead(d) > 0).map((d) => d.name);
+    if (lowWins.length && lowWins.length === ranked.length) {
+      return `${label(low)} is the cheaper quote and also the better one on ${lowWins.join(', ')}. Ask `
+        + `${label(high)} what the extra ${money(contractPrice(high) - contractPrice(low))} buys, and whether they `
+        + 'will match both the specification and the price.';
+    }
+    if (lowWins.length) {
+      return 'Neither quote is better on everything. Write down the one scope you want, using the better term from '
+        + 'each, and ask both contractors to requote on exactly that. Then the prices can be compared.';
+    }
+  }
+  return 'Take the differences to the cheaper contractor first, not the dearer one. Ask them to '
+    + 'requote matching the higher specification. Either the price gap closes, which tells you the gap was scope, '
+    + 'or it does not, which tells you the gap was margin. Both answers are worth having before you choose.';
 }
 
 check('QUOTES_ARE_APPLES_TO_APPLES', 'Your quotes are compared on scope, equipment and warranty, not just price', {
@@ -1357,9 +1393,7 @@ check('QUOTES_ARE_APPLES_TO_APPLES', 'Your quotes are compared on scope, equipme
       evidence: EvidenceKind.CROSS_QUOTE,
       actionability: Actionability.BEFORE_SIGNING,
       basis: dims.map((d) => `${d.name} — ${d.describe}`).join('. ') + '.',
-      recommendedAction: 'Take the differences to the cheaper contractor first, not the dearer one. Ask them to '
-        + 'requote matching the higher specification. Either the price gap closes, which tells you the gap was scope, '
-        + 'or it does not, which tells you the gap was margin. Both answers are worth having before you choose.',
+      recommendedAction: whoToAsk(x, dims),
       dollarImpact: null,
       detail: { dimensions: dims.map((d) => ({ name: d.name, values: d.values })) },
     };
@@ -1765,8 +1799,8 @@ check('HVAC_LINE_SET_ADDRESSED', 'The estimate says what happens to the refriger
         severity: Severity.CHANGE_ORDER_RISK,
         evidence: EvidenceKind.DOCUMENT_TERMS,
         actionability: Actionability.BEFORE_SIGNING,
-        basis: 'Reusing existing lines without flushing carries the old oil into the new compressor, and the '
-          + 'refrigerant change makes the oils incompatible. It is a classic "we found a problem" line item on the '
+        basis: 'Reusing existing lines without flushing carries old oil and debris into the new compressor, and lines '
+          + 'from an older R-22 system hold a different oil altogether. It is a classic "we found a problem" line item on the '
           + 'day of installation, priced with the crew already in your driveway.',
         recommendedAction: 'Ask now whether the line set is being replaced, flushed, or reused as is — and get the '
           + 'price for the answer written into the estimate rather than discovered on the day.',

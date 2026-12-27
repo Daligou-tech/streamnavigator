@@ -45,10 +45,10 @@
     { "kind": "mobile", "provider": "Verizon", "monthly": 120 }
   ],
   "_groundTruth": {
-    "confirmedAnnual": 504.96,
+    "confirmedAnnual": 180.0,
     "findings": {
       "H1": { "bill": "Xfinity", "annual": 180.0, "kind": "confirmed", "action": "replace" },
-      "H3": { "bill": "Verizon", "annual": 324.96, "kind": "confirmed", "action": "stop" },
+      "H3": { "bill": "Verizon", "annual": 0, "kind": "at_risk", "action": "watch" },
       "H2": { "bill": "Xfinity", "exposureAnnual": 180.0, "kind": "at_risk", "action": "watch" },
       "H6": { "bill": "Xfinity", "annual": 0, "kind": "at_risk", "action": "call" }
     },

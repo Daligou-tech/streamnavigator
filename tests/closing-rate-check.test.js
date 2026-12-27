@@ -177,3 +177,12 @@ test('the rate printed on a Loan Estimate is asked for and carried to the audit'
   assert.equal(record.interestRatePct, 6.5);
   assert.equal(toLoanEstimateRecord({ charges: [] }, 'LE1').interestRatePct, null);
 });
+
+test('prepaid interest is checked from its fee line when the separate field is missing', () => {
+  const e = extraction(6.875);
+  e.closing_date = '2026-04-15';
+  delete e.prepaid_interest;
+  e.line_items.push(li('F', 'Prepaid Interest ($56.51 per day from 04/15/2026 for 22 days)', 1243.15, 'prepaid_interest'));
+  const { findings } = runDocumentAudit({ extraction: e, answers: {} });
+  assert.equal(findings.find((f) => f.checkId === 'PREPAID_INTEREST').dollarImpact, 339.04);
+});

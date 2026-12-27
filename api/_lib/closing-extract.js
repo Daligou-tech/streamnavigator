@@ -804,7 +804,7 @@ function runClosingAudit(extraction, options = {}) {
   }
 
   // --- prepaid interest -----------------------------------------------------
-  const pi = e.prepaid_interest;
+  const pi = e.prepaid_interest || prepaidInterestFromLine(e.line_items);
   if (pi && confident(pi) && e.loan_amount && e.interest_rate_pct && e.closing_date) {
     const piFinding = audit.checkPrepaidInterest({
       loanAmount: e.loan_amount,
@@ -1384,6 +1384,16 @@ const CORRECTABLE_CTC = {
 // Only applies to the lettered charge sections. D, I and J are aggregate totals
 // and are always printed, so a missing one is genuinely unreadable.
 const CHARGE_SECTIONS = ['A', 'B', 'C', 'E', 'F', 'G', 'H'];
+
+// On some runs the model reads the Section F line, "Prepaid Interest ($56.51 per
+// day from 04/15/2026 for 22 days)", and leaves out the separate
+// prepaid_interest field. The same document then gets one finding fewer.
+function prepaidInterestFromLine(lines) {
+  const line = (lines || []).find((li) => li.category === 'prepaid_interest');
+  if (!line) return null;
+  const days = /\b(\d+)\s+days?\b/i.exec(line.label || '');
+  return { amount: line.amount, days: days ? Number(days[1]) : null, confidence: line.confidence };
+}
 
 function isEmptySection(extraction, key) {
   if (!CHARGE_SECTIONS.includes(key)) return false;
