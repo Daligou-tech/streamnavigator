@@ -449,3 +449,16 @@ test('an escrow is not called wrong when only one of the two bills it pays is kn
   const result = runRentalAudit({ expenses: [], loan: { escrow_monthly: 920, escrow_taxes_annual: 6180 } });
   assert.equal(find(result, 'ESCROW_RECONCILES').length, 0);
 });
+
+test('net operating income is worked out when the statement prints none, but only from a complete list', () => {
+  const { normalizeExtraction } = require('../api/_lib/rental-extract');
+  const read = (stated) => normalizeExtraction({
+    income: { collected_rent: 75450 },
+    expenses: [{ category: 'taxes', annual_amount: 7318 }, { category: 'repairs_maintenance', annual_amount: 29651.5 }],
+    expense_total_stated: stated,
+    loan: { principal_and_interest_monthly: 2144.86 },
+  });
+  assert.equal(read(36969.5).income.net_operating_income, 38480.5);
+  assert.equal(read(41000).income.net_operating_income, undefined);
+  assert.ok(find(runRentalAudit(read(36969.5)), 'DEBT_COVERAGE').length);
+});

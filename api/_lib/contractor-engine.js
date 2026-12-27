@@ -51,11 +51,13 @@ const { claudeFetch } = require('./claude');
 const { sendFailureAlert } = require('./alerts');
 const { failurePatch } = require('./provider-outage');
 const { extractContractorEstimates } = require('./contractor-extract');
-const { runContractorAudit, Severity } = require('./contractor-audit');
+const { runContractorAudit, Severity, Actionability } = require('./contractor-audit');
 const { todayRule } = require('./today-rule');
+const { reviewDocuments, mergeFindings, REVIEW_MODEL } = require('./document-review');
 const { buildContractorEmails } = require('./contractor-emails');
 
-const WRITEUP_MODEL = 'claude-sonnet-5';
+// Sonnet 5 twice in a row returned do_first as one tagged string, strict or not.
+const WRITEUP_MODEL = REVIEW_MODEL;
 
 // The promise on the page, expressed as a number.
 //
@@ -76,8 +78,10 @@ const REFUND_STATE_THIN = 'due_thin_result';
 const WRITEUP_TOOL = {
   name: 'write_contractor_report_opening',
   description: 'Write the opening of the homeowner\'s report from the audit findings.',
+  strict: true,
   input_schema: {
     type: 'object',
+    additionalProperties: false,
     properties: {
       headline: {
         type: 'string',
@@ -127,7 +131,10 @@ careful.
 names the contractor. When a finding says the quotes trade off, say what each is better at. The customer has to \
 choose between them. Do not state how many findings there are.
 
-6. do_first is ordered by what saves the most money or risk first, and each entry must trace to a finding.
+6. When THE ANSWER TO THE CUSTOMER is given, the headline and the first sentence of the summary say the same \
+thing. That is what they came to find out.
+
+7. do_first is ordered by what saves the most money or risk first, and each entry must trace to a finding.
 
 Respond only by calling write_contractor_report_opening.`;
 
@@ -174,6 +181,7 @@ function buildWriteupPrompt(audited, extraction, context) {
     `TRADE: ${audited.category}`,
     context.state ? `STATE: ${context.state}` : null,
     `ESTIMATES UPLOADED: ${JSON.stringify(quotes)}`,
+    context.answer ? `THE ANSWER TO THE CUSTOMER: ${context.answer}` : null,
     '',
     `COVERAGE: ${audited.checksRun} of ${audited.checksTotal} checks that apply to a ${audited.category} estimate `
       + 'ran on these documents. This figure goes in the summary on every report. It is the number that separates '
@@ -229,10 +237,10 @@ async function writeOpening(apiKey, audited, extraction, context) {
       },
       body: JSON.stringify({
         model: WRITEUP_MODEL,
-        max_tokens: 3000,
+        max_tokens: 8000,
         system: `${WRITEUP_SYSTEM}\n\n${todayRule()}`,
         tools: [WRITEUP_TOOL],
-        tool_choice: { type: 'tool', name: 'write_contractor_report_opening' },
+        tool_choice: { type: 'auto' }, // Opus 5.5 refuses a forced tool
         messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }],
       }),
     });
@@ -248,7 +256,7 @@ async function writeOpening(apiKey, audited, extraction, context) {
       lastError = new Error('Model did not return a structured report opening');
       continue;
     }
-    if (looksContaminated(toolUse.input)) {
+    if (looksContaminated(toolUse.input) || !Array.isArray(toolUse.input.do_first)) {
       lastError = new Error('Model output contained malformed/leaked formatting artifacts');
       continue;
     }
@@ -263,14 +271,14 @@ async function writeOpening(apiKey, audited, extraction, context) {
 // figure and every email — written by code that cannot fail differently on a
 // second run. A missing headline is a worse report; a missing report is a
 // refund. Those are not the same thing and this function is where they part.
-function fallbackOpening(audited) {
+function fallbackOpening(audited, answer) {
   const flagged = audited.findings.filter((f) => f.severity !== Severity.WITHIN_NORMS);
   const money = flagged.filter((f) => f.dollarImpact).reduce((s, f) => s + f.dollarImpact, 0);
   return {
     headline: flagged.length
       ? `${flagged.length} thing${flagged.length === 1 ? '' : 's'} to settle before you sign.`
       : `Nothing flagged across ${audited.checksRun} checks.`,
-    summary: `${audited.checksRun} of ${audited.checksTotal} checks that apply to a ${audited.category} estimate ran `
+    summary: `${answer ? `${answer} ` : ''}${audited.checksRun} of ${audited.checksTotal} checks that apply to a ${audited.category} estimate ran `
       + `on your documents. ${flagged.length} produced a finding`
       + `${money ? `, with ${Math.round(money).toLocaleString('en-US')} dollars of arithmetic, statutory and pricing `
         + 'difference between them' : ''}. Each one is listed below with the figures it rests on.`,
@@ -349,6 +357,19 @@ async function generateContractorReport(submissionId) {
     }
 
     const audited = runContractorAudit(extraction, context);
+    const labels = extraction.quotes.map((q) => q.label);
+    const review = await reviewDocuments(ANTHROPIC_API_KEY, contentBlocks, {
+      found: audited.findings.filter((f) => f.severity !== Severity.WITHIN_NORMS),
+      passed: audited.findings.filter((f) => f.severity === Severity.WITHIN_NORMS),
+      recipients: labels,
+    });
+    review.findings.forEach((f) => {
+      f.severity = Severity.FOUND_BY_READING;
+      f.actionability = Actionability.BEFORE_SIGNING;
+      if (labels.includes(f.recipient)) f.quote = f.recipient;
+    });
+    audited.findings = mergeFindings(audited.findings, review);
+    context.answer = review.answer;
     const emails = buildContractorEmails(audited.findings, { quotes: extraction.quotes });
 
     let opening;
@@ -356,7 +377,7 @@ async function generateContractorReport(submissionId) {
       opening = await writeOpening(ANTHROPIC_API_KEY, audited, extraction, context);
     } catch (err) {
       console.error(`[contractor] write-up failed for ${submissionId}, falling back:`, err.message);
-      opening = fallbackOpening(audited);
+      opening = fallbackOpening(audited, context.answer);
     }
 
     const coverageRatio = audited.checksTotal > 0 ? audited.checksRun / audited.checksTotal : 0;

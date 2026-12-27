@@ -355,6 +355,16 @@ function fillFromOtherDocuments(x) {
   loan.escrow_taxes_annual ??= taxes ?? undefined;
   loan.escrow_insurance_annual ??= insurance ?? undefined;
 
+  // Most statements print no net operating income. It follows from the figures
+  // they do print, but only when every expense line was read.
+  const income = x.income || {};
+  const collected = n(income.total_collected) ?? n(income.collected_rent);
+  const costs = x.expenses.reduce((total, e) => total + (n(e && e.annual_amount) || 0), 0);
+  const stated = n(x.expense_total_stated);
+  if (n(income.net_operating_income) === null && collected !== null && stated !== null && Math.abs(stated - costs) < 1) {
+    x.income = { ...income, net_operating_income: Math.round((collected - costs) * 100) / 100 };
+  }
+
   const principalInterest = n(loan.principal_and_interest_monthly);
   if (n((x.debt_service || {}).total_annual) === null && principalInterest !== null) {
     // Escrow pays taxes and insurance. Where the statement already lists those

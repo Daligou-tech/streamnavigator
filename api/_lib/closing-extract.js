@@ -995,8 +995,14 @@ function runClosingAudit(extraction, options = {}) {
   // --- purchase contract ----------------------------------------------------
   if (contractTerms && contractTerms.length) {
     const cdCredits = {};
+    // One credit is printed twice, in the Cash to Close total and again in the
+    // summaries. A line that repeats the total is counted once.
+    const printedTotal = val((e.cash_to_close || {}).seller_credits);
+    let totalSeen = false;
     for (const c of e.seller_credits_on_cd || []) {
-      if (c.confidence >= CONF_THRESHOLD) cdCredits[c.label] = c.amount;
+      if (c.confidence < CONF_THRESHOLD || (totalSeen && c.amount === printedTotal)) continue;
+      totalSeen = totalSeen || c.amount === printedTotal;
+      cdCredits[c.label] = c.amount;
     }
     // The Cash to Close table carries a printed seller-credits total. Prefer it
     // when nothing was picked up line by line, so a credit shown only in the
@@ -1528,7 +1534,12 @@ const isCustomer = (o) => Boolean(o && o.value_source === 'customer');
 // comparison over a middle initial, and "123 Main Street" vs "123 Main St"
 // did the same to a purchase contract for the correct property.
 
+// A name the reader could not find comes back as "<UNKNOWN>". That is a blank,
+// not a different lender.
+const BLANK_NAME = /^\W*(unknown|none|null|n\/?a|not (stated|shown|listed|given|provided|found|visible))\W*$/i;
+
 const normOrg = (v) => String(v || '')
+  .replace(BLANK_NAME, '')
   .toLowerCase()
   .replace(/\b(llc|l\.l\.c|inc|incorporated|corp|corporation|company|co|na|n\.a|bank|savings|mortgage|lending|financial|group|the)\b/g, ' ')
   .replace(/[^a-z0-9 ]/g, ' ')

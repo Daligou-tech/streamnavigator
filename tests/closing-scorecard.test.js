@@ -1243,6 +1243,12 @@ test('a different lender is a hard mismatch', () => {
   assert.equal(r.mismatches[0].field, 'lender');
 });
 
+test('a lender the reader could not find is a blank, not a different lender', () => {
+  const cd = { lender_name: 'Harborview Lending', property_address: '612 Tillery Bend' };
+  const r = checkTransactionMatch(cd, { lenderName: '<UNKNOWN>', propertyAddress: '612 Tillery Bend' });
+  assert.deepEqual(r, { mismatches: [], sameTransaction: true });
+});
+
 test('the same lender written differently still matches', () => {
   // Corporate suffixes must not create false mismatches.
   const r = checkTransactionMatch(
@@ -1516,6 +1522,19 @@ test('the audit produces a contract finding when terms are supplied', () => {
   const f = byCheck(findings, 'CONTRACT_RECON')[0];
   assert.equal(f.dollarImpact, 5000);   // 12,500 agreed vs 7,500 shown
   assert.equal(f.askSettlement, true);
+});
+
+test('one seller credit printed in two places is counted once', () => {
+  const e = cleanExtraction({
+    prepaid_interest: undefined,
+    seller_credits_on_cd: [
+      { label: 'Seller Credits (Calculating Cash to Close)', amount: 7500, confidence: HI },
+      { label: 'Seller Credit (Summaries of Transactions L.05)', amount: 7500, confidence: HI },
+    ],
+  });
+  e.cash_to_close = { ...e.cash_to_close, seller_credits: { value: 7500, confidence: HI } };
+  const { findings } = runClosingAudit(e, { contractTerms: toContractTerms(rawContract()) });
+  assert.equal(byCheck(findings, 'CONTRACT_RECON')[0].dollarImpact, 5000);
 });
 
 test('correcting a figure does not resurrect a refused tolerance comparison', () => {
