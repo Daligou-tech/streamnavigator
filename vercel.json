@@ -120,6 +120,10 @@
     },
     "api/generate-paid-navigator.js": {
       "maxDuration": 800
+    },
+    "api/trial-products.js": {
+      "maxDuration": 800,
+      "includeFiles": "{trial-docs/**,node_modules/{pdfkit,fontkit}/**}"
     }
   }
 }
