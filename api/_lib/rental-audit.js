@@ -1004,7 +1004,8 @@ check(
         severity: Severity.WITHIN_NORMS,
         evidence: EvidenceKind.INTERNAL_ARITHMETIC,
         actionability: Actionability.ACT_NOW,
-        basis: `${money(noi)} of net operating income against ${money(debt)} of debt service.${escrowNote}`,
+        basis: `${money(noi)} of net operating income against ${money(debt)} of debt service leaves `
+          + `${money(noi - debt)} a year after the loan payments.${escrowNote}`,
         dollarImpact: null,
         detail: { dscr },
       };

@@ -109,7 +109,7 @@ function installFetch(plan) {
     if (body.tools[0].name === 'submit_document_review') {
       return { ok: true, json: async () => ({ stop_reason: 'tool_use', content: [{ type: 'tool_use', input: REVIEW }] }) };
     }
-    const toolName = body.tool_choice && body.tool_choice.name;
+    const toolName = body.tools[0].name;
     calls.push({ toolName, system: body.system, messages: body.messages, max_tokens: body.max_tokens });
     const next = plan.shift();
     if (typeof next === 'function') return next(toolName, body);
@@ -219,6 +219,17 @@ test('a failed write-up costs the opening, never the findings', async () => {
   assert.ok(report.findings.length > 20);
   assert.ok(report.emails.length === 1);
   assert.match(report.summary, /29 of 32/, 'the fallback opening dropped the coverage figure');
+});
+
+test('when the opening cannot be written, the recommendation still reaches the customer', async () => {
+  install({ submission: fakeSubmission() });
+  const bad = { ...OPENING, do_first: 'one long string' };
+  installFetch([EXTRACTION, bad, bad]);
+  process.env.ANTHROPIC_API_KEY = 'test-key';
+  const { generateContractorReport } = require('../api/_lib/contractor-engine');
+  const report = await generateContractorReport('sub-c1');
+  assert.match(report.summary, /^Choose neither yet\. /);
+  assert.ok(Array.isArray(report.do_first));
 });
 
 test('a leaked formatting artifact in the opening is retried, not shipped', async () => {
