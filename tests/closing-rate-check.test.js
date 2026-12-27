@@ -22,6 +22,7 @@ const assert = require('node:assert/strict');
 
 const { checkRateAgainstEstimate, Severity } = require('../api/_lib/closing-audit');
 const { runDocumentAudit } = require('../api/_lib/closing-service');
+const { LE_EXTRACTION_TOOL, toLoanEstimateRecord } = require('../api/_lib/closing-extract');
 
 const check = (cd, le) => checkRateAgainstEstimate({
   cdRatePct: cd, leRatePct: le, leDocId: 'LE1', leDateIssued: '2026-03-14',
@@ -165,4 +166,14 @@ test('the check reaches the audit when a Loan Estimate was supplied', () => {
 test('without a Loan Estimate the check simply does not appear', () => {
   const { findings } = runDocumentAudit({ extraction: extraction(7.125), answers: {} });
   assert.equal(findings.filter((f) => f.checkId === 'RATE_VS_ESTIMATE').length, 0);
+});
+
+// Every fixture above hands the audit a ready-made interestRatePct. The real
+// extraction never asked for one, so on a customer's Loan Estimate the check
+// never ran. This pins the step in between.
+test('the rate printed on a Loan Estimate is asked for and carried to the audit', () => {
+  assert.ok(LE_EXTRACTION_TOOL.input_schema.properties.interest_rate_pct);
+  const record = toLoanEstimateRecord({ is_loan_estimate: true, interest_rate_pct: 6.5, charges: [] }, 'LE1');
+  assert.equal(record.interestRatePct, 6.5);
+  assert.equal(toLoanEstimateRecord({ charges: [] }, 'LE1').interestRatePct, null);
 });
