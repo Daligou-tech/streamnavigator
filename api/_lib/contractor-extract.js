@@ -75,7 +75,10 @@ const QUOTE_SCHEMA = {
           trigger: { type: 'string', description: 'What causes this payment, copied from the document.' },
           amount: { type: 'number' },
           percent: { type: 'number' },
-          is_before_work_starts: { type: 'boolean' },
+          is_before_work_starts: {
+            type: 'boolean',
+            description: 'True when it falls due before any of the work is done: at signing, by a date before the start, or when materials are ordered or delivered.',
+          },
         },
       },
     },
