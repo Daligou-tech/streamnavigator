@@ -768,7 +768,7 @@ check(
   (x) => {
     const l = x.loan || {};
     return num(l.escrow_monthly) !== null
-      && (num(l.escrow_taxes_annual) !== null || num(l.escrow_insurance_annual) !== null);
+      && num(l.escrow_taxes_annual) !== null && num(l.escrow_insurance_annual) !== null;
   },
   (x) => {
     const l = x.loan || {};
@@ -806,7 +806,7 @@ check(
       severity: Severity.CONFIRMED_ERROR,
       evidence: EvidenceKind.INTERNAL_ARITHMETIC,
       actionability: Actionability.ACT_NOW,
-      basis: `${money(monthly)} a month is ${money(collected)} a year. The statement's own figures for `
+      basis: `${money(monthly)} a month is ${money(collected)} a year. Your documents' figures for `
         + `taxes (${money(taxes)}) and insurance (${money(insurance)}) come to ${money(disbursed)}. `
         + `The difference is ${money(gap)}` + (gap > 0
           ? ', more than the cushion a servicer may hold. An over-collection is your money, refundable on request.'
@@ -990,6 +990,10 @@ check(
     const debt = num((x.debt_service || {}).total_annual);
     const dscr = noi / debt;
     const shortfall = debt - noi;
+    const escrowNote = (x.debt_service || {}).escrow_left_out
+      ? ' That is principal, interest and mortgage insurance. Escrow is left out because the taxes and '
+        + 'insurance it pays are already in your operating costs, and adding it would count them twice.'
+      : '';
 
     if (dscr >= 1) {
       return {
@@ -998,20 +1002,20 @@ check(
         severity: Severity.WITHIN_NORMS,
         evidence: EvidenceKind.INTERNAL_ARITHMETIC,
         actionability: Actionability.ACT_NOW,
-        basis: `${money(noi)} of net operating income against ${money(debt)} of debt service.`,
+        basis: `${money(noi)} of net operating income against ${money(debt)} of debt service.${escrowNote}`,
         dollarImpact: null,
         detail: { dscr },
       };
     }
     return {
       checkId: 'DEBT_COVERAGE',
-      title: `Operating income covers only ${pct(dscr, 0)} of the debt on this property`,
+      title: `After the loan payments, this property costs you ${money(shortfall)} a year`,
       severity: Severity.REQUIRES_DOCUMENTATION,
       evidence: EvidenceKind.INTERNAL_ARITHMETIC,
       actionability: Actionability.ACT_NOW,
       basis: `${money(noi)} of net operating income against ${money(debt)} of debt service leaves `
-        + `${money(shortfall)} a year to be funded from outside the property. This is the gap the rest of `
-        + 'this report is measured against — it is context for the findings above, not a finding of its own.',
+        + `${money(shortfall)} a year to be funded from outside the property: income after costs covers ${pct(dscr, 0)} `
+        + `of the loan payments. This is the gap the rest of this report is measured against.${escrowNote}`,
       dollarImpact: null,
       detail: { dscr, shortfall },
     };
