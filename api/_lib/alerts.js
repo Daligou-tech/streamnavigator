@@ -81,6 +81,33 @@ async function sendFailureAlert({ submissionId, product, error, refundQueued = f
   }
 }
 
+// To the buyer, not the owner: they paid for the yearly plan without being
+// signed in. Returns whether the email was accepted, because the caller must
+// alert a person when it was not.
+async function sendClaimEmail(to) {
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.RESEND_FROM_EMAIL;
+  if (!apiKey || !from) return false;
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from,
+        reply_to: 'hello@streamnavigator.ai',
+        to,
+        subject: 'Turn on your StreamNavigator plan',
+        text: `Thank you for subscribing to StreamNavigator. Your payment went through, but you weren't signed in, so one step is left.\n\nOpen https://streamnavigator.ai/dashboard and sign up, or log in, with this email address (${to}). Your plan turns on by itself.\n\nIf anything goes wrong, reply to this email.`,
+      }),
+    });
+    if (response.ok) return true;
+    console.warn(`[alerts] Resend API returned ${response.status} for the claim email`);
+  } catch (err) {
+    console.warn(`[alerts] Failed to send the claim email: ${String((err && err.message) || err)}`);
+  }
+  return false;
+}
+
 // The account-wide counterpart to sendFailureAlert: no report can be written at
 // all, for anyone. Sent by api/check-provider-health.js, once when it starts
 // and once when it ends. Returns whether the email was accepted, because the
@@ -140,4 +167,4 @@ async function sendOutageAlert({ recovered = false, reason, since }) {
   return false;
 }
 
-module.exports = { sendFailureAlert, sendOutageAlert };
+module.exports = { sendFailureAlert, sendClaimEmail, sendOutageAlert };
