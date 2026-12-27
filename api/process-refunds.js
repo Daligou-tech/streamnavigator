@@ -40,6 +40,7 @@
 
 const Stripe = require('stripe');
 const { getSupabaseAdmin } = require('./_lib/supabaseAdmin');
+const { sendFailureAlert } = require('./_lib/alerts');
 
 // A refund is real money leaving the account, so the batch is deliberately
 // small: a bug that somehow got past the four guards above refunds a handful
@@ -139,6 +140,11 @@ module.exports = async function handler(req, res) {
           .from('navigator_submissions')
           .update({ refund_state: 'failed', updated_at: new Date().toISOString() })
           .eq('id', row.id);
+        await sendFailureAlert({
+          submissionId: row.id,
+          product: row.product,
+          error: 'The automatic refund failed: no payment on that checkout session. Refund the customer in Stripe.',
+        });
         results.push({ id: row.id, action: 'needs_human', reason: 'no payment intent on that checkout session' });
         continue;
       }
@@ -154,7 +160,7 @@ module.exports = async function handler(req, res) {
           product: row.product,
           cause: thin ? 'too_few_checks_could_run_on_the_documents' : 'report_could_not_be_produced',
         },
-      });
+      }, { idempotencyKey: `refund-${row.id}` });
 
       await admin
         .from('navigator_submissions')
@@ -171,6 +177,13 @@ module.exports = async function handler(req, res) {
       const message = String((err && err.message) || err).slice(0, 300);
       const alreadyRefunded = /already been refunded|has already been refunded/i.test(message);
 
+      // Stripe being unreachable or busy says nothing about this refund. The
+      // row stays due and the next run tries again.
+      if (['StripeConnectionError', 'StripeAPIError', 'StripeRateLimitError'].includes(err && err.type)) {
+        results.push({ id: row.id, action: 'retry', error: message });
+        continue;
+      }
+
       await admin
         .from('navigator_submissions')
         .update({
@@ -179,6 +192,13 @@ module.exports = async function handler(req, res) {
         })
         .eq('id', row.id);
 
+      if (!alreadyRefunded) {
+        await sendFailureAlert({
+          submissionId: row.id,
+          product: row.product,
+          error: `The automatic refund failed and will not be tried again: ${message}. Refund the customer in Stripe.`,
+        });
+      }
       results.push({ id: row.id, action: alreadyRefunded ? 'already_refunded' : 'error', error: message });
     }
   }
