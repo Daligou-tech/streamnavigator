@@ -98,6 +98,10 @@ const OUTAGE_CAUSES = {
     what: 'Vercel AI Gateway is refusing to pay for Claude: the credit has run out or a budget has been reached.',
     fix: 'Open AI Gateway in the Vercel dashboard, then add credit or raise the budget. Sales reopen on their own within a few minutes.',
   },
+  gateway_low: {
+    what: 'The Vercel AI Gateway credit is nearly used up. What is left is being kept for reports already paid for.',
+    fix: 'Open AI Gateway in the Vercel dashboard and add credit. Sales reopen on their own within a few minutes.',
+  },
   gateway_auth: {
     what: 'Vercel AI Gateway is rejecting the site\'s sign-in.',
     fix: 'In the Vercel project, open Settings, then Security, and check that OIDC federation is on, then redeploy.',
@@ -116,10 +120,10 @@ async function sendOutageAlert({ recovered = false, reason, since }) {
   const { what, fix } = OUTAGE_CAUSES[reason];
   const subject = recovered
     ? 'StreamNavigator: reports are working again'
-    : 'StreamNavigator: reports are DOWN and sales are paused';
+    : `StreamNavigator: ${reason === 'gateway_low' ? 'AI credit is low' : 'reports are DOWN'} and sales are paused`;
   const text = recovered
-    ? `Claude is accepting requests again, so reports can be written and checkout is open.\n\nDown since: ${since}\nCause: ${what}\n\nNo action is needed.`
-    : `${what} No report can be written, so new report checkouts and the free checks are being refused. Customers are told they have not been charged.\n\nFirst seen: ${since}\n\nTO FIX: ${fix}\n\nYou will get one more email when it recovers.`;
+    ? `Claude is accepting requests again, so reports can be written and checkout is open again for the products on sale.\n\nDown since: ${since}\nCause: ${what}\n\nNo action is needed.`
+    : `${what}${reason === 'gateway_low' ? '' : ' No report can be written.'} New report checkouts and the free checks are being refused. Customers are told they have not been charged.\n\nFirst seen: ${since}\n\nTO FIX: ${fix}\n\nYou will get one more email when it recovers.`;
 
   try {
     const response = await fetch('https://api.resend.com/emails', {

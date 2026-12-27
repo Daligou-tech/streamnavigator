@@ -18,7 +18,8 @@ const init = () => ({
   headers: { 'content-type': 'application/json', 'x-api-key': 'old-key', 'anthropic-version': '2023-06-01' },
   body: JSON.stringify({ model: 'claude-sonnet-5', max_tokens: 1, messages: [] }),
 });
-const reply = (status, body) => async () => ({ ok: status < 300, status, text: async () => body });
+const reply = (status, body) => async () => ({ ok: status < 300, status, text: async () => body, json: async () => JSON.parse(body) });
+const balance = (value) => reply(200, JSON.stringify({ balance: value }));
 
 process.env.ANTHROPIC_API_KEY = 'old-key';
 health.GATEWAY_READY.push('test');
@@ -135,12 +136,33 @@ test('no credit, a spent budget or a refused sign-in closes checkout', async () 
 
 test('through the gateway only products that have been tested there take orders', async () => {
   const { ALLOWED_PRODUCTS } = require('../api/_lib/supabaseAdmin');
-  health._setFetch(reply(200, '{}'));
+  health._setFetch(balance('18.70'));
   assert.deepEqual(await health.canTakePaidWork('test'), { ok: true });
   assert.deepEqual(await health.canTakePaidWork('hoa'), { ok: false, reason: 'not_ready' });
   assert.deepEqual(health.GATEWAY_READY.filter((p) => p !== 'test' && !ALLOWED_PRODUCTS.includes(p)), []);
   delete process.env.CLAUDE_VIA;
   assert.deepEqual(await health.canTakePaidWork('hoa'), { ok: true });
+});
+
+test('orders stop while there is still credit for the reports already paid for', async () => {
+  for (const [value, want] of [
+    ['5.00', { ok: true }],
+    ['4.99', { ok: false, reason: 'gateway_low' }],
+    ['-0.10', { ok: false, reason: 'gateway_low' }],
+    [undefined, { ok: false, reason: 'gateway_unread', unverified: true }],
+  ]) {
+    health._setFetch(balance(value));
+    assert.deepEqual(await health.canTakePaidWork('test'), want, value);
+  }
+  const asked = [];
+  health._setFetch(async (url, i) => {
+    asked.push(url);
+    if (url === GATEWAY) return reply(200, '{}')();
+    assert.equal(i.headers.authorization, 'Bearer site-token');
+    return reply(500, 'down')();
+  });
+  assert.equal((await health.canTakePaidWork('test')).ok, false);
+  assert.deepEqual(asked, [GATEWAY, 'https://ai-gateway.vercel.sh/v1/credits']);
 });
 
 test('the gateway is checked even where no Anthropic key is set', async () => {
@@ -168,10 +190,12 @@ test('the owner is told how to fix each gateway outage', async () => {
   const texts = [];
   global.fetch = async (_, i) => { texts.push(JSON.parse(i.body).text); return { ok: true }; };
   try {
-    for (const reason of ['gateway_billing', 'gateway_auth']) assert.equal(await sendOutageAlert({ reason, since: 'now' }), true);
+    for (const reason of ['gateway_billing', 'gateway_auth', 'gateway_low']) assert.equal(await sendOutageAlert({ reason, since: 'now' }), true);
   } finally { global.fetch = realFetch; }
   assert.match(texts[0], /add credit/);
   assert.match(texts[1], /OIDC/);
+  assert.match(texts[2], /kept for reports already paid for/);
+  assert.doesNotMatch(texts[2], /No report can be written/);
 });
 
 test('no engine calls Anthropic around the switch', () => {
