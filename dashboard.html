@@ -767,7 +767,7 @@
           <div class="analyzer-results" id="analyzer-results" hidden>
             <div class="money-panel" id="money-panel"></div>
             <div class="actions-list" id="actions-list"></div>
-            <p class="analyzer-disclaimer">Plan prices are US list prices from each service's own page, last checked <span data-catalog-verified>—</span>. Where we couldn't confirm one, we don't compare it. Your own promo or legacy rate may differ. Show dates come from <a href="https://www.tvmaze.com" target="_blank" rel="noopener noreferrer">TVmaze</a> (CC BY-SA). Sports dates are typical season windows, not a game schedule.</p>
+            <p class="analyzer-disclaimer">Plan prices are US list prices from each service's own page, checked on or after <span data-catalog-verified>—</span>. Where we couldn't confirm one, we don't compare it. Your own promo or legacy rate may differ. Show dates come from <a href="https://www.tvmaze.com" target="_blank" rel="noopener noreferrer">TVmaze</a> (CC BY-SA). Sports dates are typical season windows, not a game schedule.</p>
           </div>
         </div>
       </div>
@@ -2560,7 +2560,7 @@
    ========================================================================= */
 (function(){
   const {
-    SERVICES, BUNDLES, SPORT_LABELS, CATALOG_VERIFIED,
+    SERVICES, BUNDLES, SPORT_LABELS, PRICES_CHECKED_SINCE,
     analyze, manageLink, fmt, rowToSubscription, favoriteToItem, prettyDateYear,
   } = window.StreamingEngine;
   const escapeHtml = (v) => { const d = document.createElement('div'); d.textContent = v == null ? '' : v; return d.innerHTML; };
@@ -2570,7 +2570,7 @@
   // of" date behind on one page and not the other. That drift is exactly
   // how these two pages ended up quoting different Netflix prices.
   document.querySelectorAll('[data-catalog-verified]').forEach((el) => {
-    const d = new Date(CATALOG_VERIFIED + 'T00:00:00');
+    const d = new Date(PRICES_CHECKED_SINCE + 'T00:00:00');
     el.textContent = d.toLocaleDateString('en-US', { year:'numeric', month:'long', day:'numeric' });
   });
 

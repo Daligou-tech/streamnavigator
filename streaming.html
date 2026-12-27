@@ -467,7 +467,7 @@
             <div class="money-panel" id="money-panel"></div>
             <div class="actions-list" id="actions-list"></div>
             <p class="analyzer-disclaimer">
-              Plan prices are US list prices from each service's own page, last checked <span data-catalog-verified>—</span>. The date for each service is next to its plan. Services change prices, so confirm yours before you cancel.
+              Plan prices are US list prices from each service's own page, checked on or after <span data-catalog-verified>—</span>. The date for each service is next to its plan. Services change prices, so confirm yours before you cancel.
               Show dates come from <a href="https://www.tvmaze.com" target="_blank" rel="noopener noreferrer">TVmaze</a> (CC BY-SA) and can change.
               Sports dates are typical season windows, not a game schedule.
             </p>
@@ -609,7 +609,7 @@
    ========================================================================= */
 (function(){
   const {
-    SERVICES, SPORT_LABELS, MANAGE_URLS, CATALOG_VERIFIED,
+    SERVICES, SPORT_LABELS, MANAGE_URLS, PRICES_CHECKED_SINCE,
     analyze, lookupShow, confirmOn, manageLink, serviceForTitle,
     fmt, prettyDateYear,
   } = window.StreamingEngine;
@@ -619,7 +619,7 @@
   // of" date behind on one page and not the other. That drift is exactly
   // how these two pages ended up quoting different Netflix prices.
   document.querySelectorAll('[data-catalog-verified]').forEach((el) => {
-    const d = new Date(CATALOG_VERIFIED + 'T00:00:00');
+    const d = new Date(PRICES_CHECKED_SINCE + 'T00:00:00');
     el.textContent = d.toLocaleDateString('en-US', { year:'numeric', month:'long', day:'numeric' });
   });
 
@@ -674,7 +674,7 @@
   // confirmed and they pay it monthly. Otherwise we have to ask.
   function needsPaid(id){
     const c = selected[id];
-    return chosenTier(id).price == null || c.billingPeriod === 'annual' || c.isPromoRate;
+    return chosenTier(id).price == null || SERVICES[id].extraFee || c.billingPeriod === 'annual' || c.isPromoRate;
   }
 
   /* ---- service picker ---- */
@@ -761,7 +761,7 @@
         source.className = 'svc-detail-full';
         source.textContent = chosenTier(svc.id).price == null
           ? `We couldn't confirm this price on the service's own page, so please enter what you pay.`
-          : `Price from ${svc.source}, checked ${prettyDateYear(svc.checked)}.`;
+          : `Price from ${svc.source}, checked ${prettyDateYear(svc.checked)}.${svc.extraFee ? ` ${svc.extraFee} Please enter what you pay in total.` : ''}`;
         det.appendChild(source);
 
         wrap.appendChild(det);
