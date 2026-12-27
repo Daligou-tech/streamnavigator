@@ -31,6 +31,11 @@
 // sent — so bodyParser is turned off below and the raw body is read by hand.
 
 const Stripe = require('stripe');
+const { sendFailureAlert, sendClaimEmail } = require('./_lib/alerts');
+
+// past_due is a renewal that failed while Stripe is still retrying the card.
+// When it gives up the status becomes canceled or unpaid, and access ends then.
+const KEEPS_ACCESS = ['active', 'trialing', 'past_due'];
 
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -71,55 +76,49 @@ module.exports = async function handler(req, res) {
     if (event.type === 'checkout.session.completed') {
       const session = event.data.object;
       const userId = session.client_reference_id;
-      // A checkout with no client_reference_id has no way to know which
-      // Supabase account to unlock — this happens if someone reaches the
-      // Stripe payment link without dashboard.html having been able to tag
-      // it first (e.g. not logged in when they clicked). Nothing to write.
-      if (!userId || session.mode !== 'subscription' || !session.subscription) {
-        res.status(200).json({ ok: true, skipped: true, reason: 'No client_reference_id or not a subscription checkout' });
+      if (session.mode !== 'subscription' || !session.subscription) {
+        res.status(200).json({ ok: true, skipped: true, reason: 'Not a subscription checkout' });
+        return;
+      }
+      // Paid on the bare payment link, so nothing says whose account to unlock.
+      if (!userId) {
+        await handleUnlinkedPayment(session);
+        res.status(200).json({ ok: true, unlinked: true });
         return;
       }
 
       const subscription = await stripe.subscriptions.retrieve(session.subscription);
-      const plan = planFromSubscription(subscription);
 
       const upsertRes = await fetch(`${SUPABASE_URL}/rest/v1/subscribers?on_conflict=user_id`, {
         method: 'POST',
         headers: { ...headers, Prefer: 'resolution=merge-duplicates,return=minimal' },
         body: JSON.stringify([{
           user_id: userId,
-          plan,
           stripe_customer_id: session.customer,
           stripe_subscription_id: subscription.id,
-          stripe_status: subscription.status,
-          current_period_end: subscription.current_period_end
-            ? new Date(subscription.current_period_end * 1000).toISOString()
-            : null,
-          updated_at: new Date().toISOString(),
+          ...subscriberFields(subscription),
         }]),
       });
+      // 400 and 409 mean the reference is not an account we have, which no
+      // retry will fix. Anything else is worth Stripe sending again.
+      if (upsertRes.status === 400 || upsertRes.status === 409) {
+        await handleUnlinkedPayment(session);
+        res.status(200).json({ ok: true, unlinked: true });
+        return;
+      }
       if (!upsertRes.ok) {
         res.status(500).json({ ok: false, error: 'Could not write plan to Supabase' });
         return;
       }
     } else if (event.type === 'customer.subscription.updated' || event.type === 'customer.subscription.deleted') {
       const subscription = event.data.object;
-      const isActive = subscription.status === 'active' || subscription.status === 'trialing';
-      const plan = (event.type === 'customer.subscription.deleted' || !isActive) ? 'free' : planFromSubscription(subscription);
 
       const patchRes = await fetch(
         `${SUPABASE_URL}/rest/v1/subscribers?stripe_customer_id=eq.${encodeURIComponent(subscription.customer)}`,
         {
           method: 'PATCH',
           headers: { ...headers, Prefer: 'return=minimal' },
-          body: JSON.stringify({
-            plan,
-            stripe_status: subscription.status,
-            current_period_end: subscription.current_period_end
-              ? new Date(subscription.current_period_end * 1000).toISOString()
-              : null,
-            updated_at: new Date().toISOString(),
-          }),
+          body: JSON.stringify(subscriberFields(subscription)),
         }
       );
       if (!patchRes.ok) {
@@ -138,6 +137,21 @@ module.exports = async function handler(req, res) {
 
 module.exports.config = { api: { bodyParser: false } };
 module.exports.planFromSubscription = planFromSubscription;
+module.exports.subscriberFields = subscriberFields;
+module.exports.KEEPS_ACCESS = KEEPS_ACCESS;
+
+// The buyer is told how to unlock it themselves: signing in to an account with
+// the email they paid with, which api/claim-subscription.js then matches. A
+// person is only needed when that email could not be sent.
+async function handleUnlinkedPayment(session) {
+  const email = session.customer_details && session.customer_details.email;
+  if (email && await sendClaimEmail(email)) return;
+  await sendFailureAlert({
+    submissionId: 'none',
+    product: 'yearly plan',
+    error: `Paid for a subscription with no account attached, and the buyer could not be emailed. Refund or contact them in Stripe: checkout session ${session.id}`,
+  });
+}
 
 // Which plan a subscription's price maps to. There are only two real prices
 // today ($4.99 Pro / $8.99 Family), so this compares the actual cents Stripe
@@ -155,6 +169,19 @@ function planFromSubscription(subscription){
   if (unitAmount === 899) return 'family';
   if (unitAmount === 499) return 'pro';
   return 'pro';
+}
+
+// The part of a subscriber row that follows the subscription's state.
+function subscriberFields(subscription) {
+  const item = subscription.items && subscription.items.data && subscription.items.data[0];
+  // Stripe moved this date from the subscription to its items.
+  const periodEnd = item && item.current_period_end;
+  return {
+    plan: KEEPS_ACCESS.includes(subscription.status) ? planFromSubscription(subscription) : 'free',
+    stripe_status: subscription.status,
+    current_period_end: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
+    updated_at: new Date().toISOString(),
+  };
 }
 
 async function buffer(readable){

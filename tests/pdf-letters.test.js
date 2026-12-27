@@ -140,6 +140,13 @@ testAsync('one letter renders when only one party is implicated', async () => {
   if (!buf || buf.length < 1000) throw new Error('single-letter PDF did not build');
 });
 
+testAsync('characters Helvetica cannot draw are written out in words', async () => {
+  const pdf = (line) => buildReportPdfBuffer({ ...BASE_REPORT, summary: line }, { generatedAt: 'X' });
+  const arrow = await pdf('Your fee went $795.00 \u2192 $1,095.00');
+  const words = await pdf('Your fee went $795.00 to $1,095.00');
+  if (drawnText(arrow) !== drawnText(words)) throw new Error('the arrow did not print as "to"');
+});
+
 testAsync('a missing recipient name does not print an empty "To"', async () => {
   // The extractor captures no settlement agent name, so `to` is routinely null.
   const emails = buildEmails([FINDINGS[1]], CTX);
