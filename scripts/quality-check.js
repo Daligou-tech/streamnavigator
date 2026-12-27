@@ -104,7 +104,7 @@ async function get(url) {
   for (let attempt = 1; ; attempt++) {
     try {
       const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
-      if (r.status < 500 || attempt === 2) return { status: r.status, text: await r.text() };
+      if (r.status < 500 || attempt === 2) return { status: r.status, url: r.url, text: await r.text() };
     } catch (err) {
       if (attempt === 2) return { status: 0, text: '' };
     }
@@ -155,6 +155,15 @@ async function scriptErrors(pages) {
   }
 }
 
+/** Pages we took down must send people on, with or without a slash on the end. */
+async function retiredPageProblems() {
+  const { redirects } = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
+  const paths = redirects.flatMap((r) => [r.source, `${r.source}/`].map((from) => ({ from, to: r.destination })));
+  const answers = await eachOf(paths, ({ from }) => get(SITE + from));
+  return paths.flatMap(({ from, to }, i) => (answers[i].status === 200 && new URL(answers[i].url).pathname === to
+    ? [] : [`${from}: should lead to ${to}, got ${answers[i].url || 'no answer'} (${answers[i].status})`]));
+}
+
 async function checkPages() {
   const pages = sitemapPages().concat(EXTRA_PAGES);
   const problems = [];
@@ -173,6 +182,7 @@ async function checkPages() {
     const { status } = answers[i];
     if (status !== 200) problems.push(`${linked.get(l)}: links to ${l}, which did not load (${status || 'no answer'})`);
   });
+  problems.push(...await retiredPageProblems());
   problems.push(...await scriptErrors(pages));
 
   // An empty form writes no row, and the answer says whether orders are open:
