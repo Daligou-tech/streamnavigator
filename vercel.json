@@ -27,6 +27,56 @@
       "source": "/government-money",
       "destination": "/",
       "permanent": false
+    },
+    {
+      "source": "/contractor",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/property-tax",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/rental",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/landlord",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/insurance",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/buying",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/hoa",
+      "destination": "/condo-reserve-requirement",
+      "permanent": false
+    },
+    {
+      "source": "/hoa-scorecard",
+      "destination": "/condo-reserve-requirement",
+      "permanent": false
+    },
+    {
+      "source": "/closing",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/closing-scorecard",
+      "destination": "/",
+      "permanent": false
     }
   ],
   "crons": [

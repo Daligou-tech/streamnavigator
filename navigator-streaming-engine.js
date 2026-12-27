@@ -17,16 +17,10 @@
    Loaded as a plain script (sets window.StreamingEngine) and as a CommonJS
    module (for the test suite). No dependencies, no key, no paid data.
 
-   PRICING. Every figure is a published US list price, verified by hand on
-   the date in CATALOG_VERIFIED. There is no pricing API for these services,
-   so re-pricing means re-running that research by hand. Entries carry
-   `checked` so a stale one is visible rather than silently wrong, and the
-   pages render CATALOG_VERIFIED next to every dollar figure.
-
-   Sources for the 2026-09-12 pass: Tom's Guide 2026 streaming price roundup,
-   DealNews HBO Max tier breakdown (upd. 2026-08-16), Variety (ESPN Unlimited
-   increase effective 2026-09-17), Variety/NoDQ (Peacock increase effective
-   2026-09-17), DealNews Disney+ bundle page.
+   PRICING. Every figure is a US list price read on the service's own page
+   (`source`) on the day in `checked`. A price we could not confirm there is
+   null, and the pages say so instead of showing one. There is no pricing API
+   for these services, so re-pricing means re-running that check by hand.
    ========================================================================= */
 (function (root, factory) {
   const api = factory();
@@ -35,7 +29,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const CATALOG_VERIFIED = '2026-09-12';
+  const CATALOG_VERIFIED = '2026-12-27';
 
   // What StreamNavigator itself costs. One tier. Read by the pages and by
   // tests/streaming-claims.test.js so the number cannot drift between them.
@@ -64,63 +58,63 @@
      these policies, so it is stated as guidance, not gospel.
      ----------------------------------------------------------------------- */
   const SERVICES = {
-    netflix: { id:'netflix', name:'Netflix', checked:'2026-09-12', canPause:false,
+    netflix: { id:'netflix', name:'Netflix', source:'help.netflix.com', checked:'2026-10-26', canPause:false,
       tiers:[ {id:'ads', name:'Standard with Ads', price:8.99, adFree:false, streams:2},
               {id:'standard', name:'Standard', price:19.99, adFree:true, streams:2},
               {id:'premium', name:'Premium', price:26.99, adFree:true, streams:4} ],
       sports:[], kidFriendly:true,
       flagship:['stranger things','wednesday','squid game','the crown','bridgerton','emily in paris','outer banks'] },
 
-    max: { id:'max', name:'HBO Max', checked:'2026-09-12', canPause:false,
-      tiers:[ {id:'ads', name:'With Ads', price:10.99, adFree:false, streams:2},
-              {id:'adfree', name:'Ad-Free', price:18.49, adFree:true, streams:2},
-              {id:'ultimate', name:'Ultimate', price:22.99, adFree:true, streams:4} ],
+    max: { id:'max', name:'HBO Max', source:'hbomax.com', checked:'2026-12-27', canPause:false,
+      tiers:[ {id:'ads', name:'Basic with Ads', price:10.99, adFree:false, streams:2},
+              {id:'adfree', name:'Standard', price:18.49, adFree:true, streams:2},
+              {id:'ultimate', name:'Premium', price:22.99, adFree:true, streams:4} ],
       sports:['nhl','mlb','college'], kidFriendly:false,
       flagship:['house of the dragon','the last of us','euphoria','the white lotus','hacks','peacemaker'] },
 
-    hulu: { id:'hulu', name:'Hulu', checked:'2026-09-12', canPause:true,
-      tiers:[ {id:'ads', name:'With Ads', price:11.99, adFree:false, streams:2},
-              {id:'noads', name:'No Ads', price:18.99, adFree:true, streams:2} ],
+    hulu: { id:'hulu', name:'Hulu', source:'hulu.com', checked:'2026-12-26', canPause:true,
+      tiers:[ {id:'ads', name:'With Ads', price:12.49, adFree:false, streams:2},
+              {id:'noads', name:'No Ads', price:21.49, adFree:true, streams:2} ],
       sports:[], kidFriendly:false,
       flagship:['the bear','only murders in the building','shogun','american horror story',"handmaid's tale"] },
 
     // Disney+ collapsed its middle tier: the current standalone lineup is
     // Basic (with ads) and Premium (no ads).
-    disney: { id:'disney', name:'Disney+', checked:'2026-09-12', canPause:false,
-      tiers:[ {id:'ads', name:'Basic with Ads', price:11.99, adFree:false, streams:2},
-              {id:'premium', name:'Premium (No Ads)', price:18.99, adFree:true, streams:4} ],
+    disney: { id:'disney', name:'Disney+', source:'disneyplus.com', checked:'2026-12-26', canPause:false,
+      tiers:[ {id:'ads', name:'Basic with Ads', price:12.49, adFree:false, streams:2},
+              {id:'premium', name:'Premium (No Ads)', price:21.49, adFree:true, streams:4} ],
       sports:['college'], kidFriendly:true,
       flagship:['the mandalorian','andor','loki','moana','marvel','star wars','percy jackson'] },
 
-    paramount: { id:'paramount', name:'Paramount+', checked:'2026-09-12', canPause:false,
+    paramount: { id:'paramount', name:'Paramount+', source:'paramountplus.com', checked:'2026-12-27', canPause:false,
       tiers:[ {id:'essential', name:'Essential', price:8.99, adFree:false, streams:2},
-              {id:'showtime', name:'with Showtime', price:13.99, adFree:true, streams:3} ],
+              {id:'showtime', name:'Premium', price:13.99, adFree:true, streams:3} ],
       sports:['nfl','college','other_soccer'], kidFriendly:false,
       flagship:['yellowstone','landman','tulsa king','star trek','1923','mayor of kingstown'] },
 
-    peacock: { id:'peacock', name:'Peacock', checked:'2026-09-12', canPause:false,
+    peacock: { id:'peacock', name:'Peacock', source:'peacocktv.com', checked:'2026-12-26', canPause:false,
       tiers:[ {id:'select', name:'Select', price:8.99, adFree:false, streams:2},
               {id:'premium', name:'Premium', price:12.99, adFree:false, streams:3},
               {id:'premiumplus', name:'Premium Plus', price:19.99, adFree:true, streams:3} ],
       sports:['nfl','nba','mlb','epl','college'], kidFriendly:true,
       flagship:['the office','days of our lives','poker face','love island usa','bel-air'] },
 
-    youtubetv: { id:'youtubetv', name:'YouTube TV', checked:'2026-08-25', canPause:true,
+    youtubetv: { id:'youtubetv', name:'YouTube TV', source:'tv.youtube.com', checked:'2026-09-29', canPause:true,
       tiers:[ {id:'entertainment', name:'Entertainment Plan', price:54.99, adFree:false, streams:3},
               {id:'sports', name:'Sports Plan', price:64.99, adFree:false, streams:3},
               {id:'sportsnews', name:'Sports + News Plan', price:71.99, adFree:false, streams:3},
-              {id:'base', name:'Base Plan (all channels)', price:82.99, adFree:false, streams:3} ],
+              {id:'base', name:'Base Plan (all channels)', price:null, adFree:false, streams:3} ],
       sports:['nfl','nba','mlb','nhl','college'], kidFriendly:true,
       flagship:[] },
 
-    appletv: { id:'appletv', name:'Apple TV', checked:'2026-09-12', canPause:false,
-      tiers:[ {id:'standard', name:'Apple TV', price:12.99, adFree:true, streams:6} ],
+    appletv: { id:'appletv', name:'Apple TV', source:'apple.com', checked:'2026-12-25', canPause:false,
+      tiers:[ {id:'standard', name:'Apple TV', price:14.99, adFree:true, streams:6} ],
       sports:['mls'], kidFriendly:true,
       flagship:['ted lasso','severance','slow horses','the morning show','foundation','silo'] },
 
-    primevideo: { id:'primevideo', name:'Amazon Prime Video', checked:'2026-08-25', canPause:false,
-      tiers:[ {id:'ads', name:'With Ads', price:8.99, adFree:false, streams:3},
-              {id:'noads', name:'Ad-Free', price:11.99, adFree:true, streams:3},
+    primevideo: { id:'primevideo', name:'Amazon Prime Video', source:'aboutamazon.com', checked:'2026-10-25', canPause:false,
+      tiers:[ {id:'ads', name:'With Ads', price:null, adFree:false, streams:3},
+              {id:'noads', name:'Ad-Free', price:null, adFree:true, streams:3},
               {id:'withprime', name:'Bundled with Prime', price:14.99, adFree:false, streams:3} ],
       sports:['nfl'], kidFriendly:true,
       // Prime Video bundled with Prime carries shipping, music and more. The
@@ -129,67 +123,68 @@
       nonStreamingBenefits:'withprime',
       flagship:['the boys','fallout','reacher','the wheel of time','invincible','jack ryan'] },
 
-    espn: { id:'espn', name:'ESPN', checked:'2026-09-12', canPause:false,
-      tiers:[ {id:'select', name:'ESPN Select', price:12.99, adFree:false, streams:2},
+    espn: { id:'espn', name:'ESPN', source:'espn.com', checked:'2026-12-08', canPause:false,
+      tiers:[ {id:'select', name:'ESPN Select', price:13.99, adFree:false, streams:2},
               {id:'unlimited', name:'ESPN Unlimited', price:31.99, adFree:false, streams:2} ],
       sports:['nfl','nba','mlb','nhl','college','laliga'], kidFriendly:false,
       flagship:[] },
 
-    discoveryplus: { id:'discoveryplus', name:'Discovery+', checked:'2026-08-25', canPause:false,
-      tiers:[ {id:'ads', name:'With Ads', price:5.99, adFree:false, streams:2},
-              {id:'noads', name:'Ad-Free', price:9.99, adFree:true, streams:2} ],
+    discoveryplus: { id:'discoveryplus', name:'Discovery+', source:'discoveryplus.com', checked:'2026-12-27', canPause:false,
+      tiers:[ {id:'ads', name:'With Ads', price:6.99, adFree:false, streams:2},
+              {id:'noads', name:'Ad-Free', price:11.99, adFree:true, streams:2} ],
       sports:[], kidFriendly:false,
       flagship:['deadliest catch','the pioneer woman','moonshiners','my 600-lb life'] },
 
-    starz: { id:'starz', name:'Starz', checked:'2026-08-25', canPause:false,
+    starz: { id:'starz', name:'Starz', source:'starz.com', checked:'2026-12-26', canPause:false,
       tiers:[ {id:'standard', name:'Starz', price:11.99, adFree:true, streams:2} ],
       sports:[], kidFriendly:false,
       flagship:['power','outlander','the girlfriend experience'] },
 
-    amcplus: { id:'amcplus', name:'AMC+', checked:'2026-08-25', canPause:false,
-      tiers:[ {id:'standard', name:'AMC+', price:10.99, adFree:true, streams:2} ],
+    amcplus: { id:'amcplus', name:'AMC+', source:'amcplus.com', checked:'2026-12-27', canPause:false,
+      tiers:[ {id:'ads', name:'With Ads', price:7.99, adFree:false, streams:2},
+              {id:'standard', name:'Premium', price:10.99, adFree:true, streams:2} ],
       sports:[], kidFriendly:false,
       flagship:['the walking dead','better call saul','interview with the vampire'] },
 
-    fubotv: { id:'fubotv', name:'Fubo', checked:'2026-08-25', canPause:true,
-      tiers:[ {id:'sports', name:'Sports Plan', price:64.99, adFree:false, streams:3},
+    fubotv: { id:'fubotv', name:'Fubo', source:'fubo.tv', checked:'2026-12-26', canPause:true,
+      tiers:[ {id:'sports', name:'Sports Plan', price:null, adFree:false, streams:3},
               {id:'pro', name:'Pro Plan', price:88.99, adFree:false, streams:3} ],
       sports:['nfl','nba','mlb','nhl','college','other_soccer'], kidFriendly:true,
       flagship:[] },
 
-    slingtv: { id:'slingtv', name:'Sling TV', checked:'2026-08-25', canPause:true,
+    slingtv: { id:'slingtv', name:'Sling TV', source:'sling.com', checked:'2026-12-27', canPause:true,
       tiers:[ {id:'onecolor', name:'Orange or Blue', price:45.99, adFree:false, streams:1},
-              {id:'both', name:'Orange + Blue', price:65.99, adFree:false, streams:4} ],
+              {id:'both', name:'Orange + Blue', price:60.99, adFree:false, streams:4} ],
       sports:['nfl','nba','mlb','nhl','college','other_soccer'], kidFriendly:true,
       flagship:[] },
 
-    crunchyroll: { id:'crunchyroll', name:'Crunchyroll', checked:'2026-08-25', canPause:false,
-      tiers:[ {id:'fan', name:'Fan', price:9.99, adFree:true, streams:1},
-              {id:'megafan', name:'Mega Fan', price:13.99, adFree:true, streams:4},
-              {id:'ultimatefan', name:'Ultimate Fan', price:17.99, adFree:true, streams:6} ],
+    crunchyroll: { id:'crunchyroll', name:'Crunchyroll', source:null, checked:null, canPause:false,
+      tiers:[ {id:'fan', name:'Fan', price:null, adFree:true, streams:1},
+              {id:'megafan', name:'Mega Fan', price:null, adFree:true, streams:4},
+              {id:'ultimatefan', name:'Ultimate Fan', price:null, adFree:true, streams:6} ],
       sports:[], kidFriendly:false,
       flagship:['one piece','jujutsu kaisen','attack on titan','demon slayer','my hero academia'] },
 
-    mlbtv: { id:'mlbtv', name:'MLB.TV', checked:'2026-08-25', canPause:false,
-      tiers:[ {id:'allteams', name:'All Teams', price:29.99, adFree:true, streams:2} ],
+    mlbtv: { id:'mlbtv', name:'MLB.TV', source:null, checked:null, canPause:false,
+      tiers:[ {id:'allteams', name:'All Teams', price:null, adFree:true, streams:2} ],
       sports:['mlb'], kidFriendly:false, flagship:[] },
 
-    nbaleaguepass: { id:'nbaleaguepass', name:'NBA League Pass', checked:'2026-08-25', canPause:false,
-      tiers:[ {id:'teampass', name:'Team Pass', price:13.99, adFree:true, streams:2},
-              {id:'standard', name:'Standard', price:16.99, adFree:true, streams:2},
-              {id:'premium', name:'Premium', price:24.99, adFree:true, streams:2} ],
+    nbaleaguepass: { id:'nbaleaguepass', name:'NBA League Pass', source:null, checked:null, canPause:false,
+      tiers:[ {id:'teampass', name:'Team Pass', price:null, adFree:true, streams:2},
+              {id:'standard', name:'Standard', price:null, adFree:true, streams:2},
+              {id:'premium', name:'Premium', price:null, adFree:true, streams:2} ],
       sports:['nba'], kidFriendly:false, flagship:[] },
 
-    nflplus: { id:'nflplus', name:'NFL+', checked:'2026-08-25', canPause:false,
+    nflplus: { id:'nflplus', name:'NFL+', source:'nfl.com', checked:'2026-12-27', canPause:false,
       tiers:[ {id:'regular', name:'Regular', price:6.99, adFree:false, streams:2},
               {id:'premium', name:'Premium', price:14.99, adFree:true, streams:2} ],
       sports:['nfl'], kidFriendly:false, flagship:[] },
   };
 
   const BUNDLES = [
-    { id:'disneyhulumax', services:['disney','hulu','max'], price:{ads:19.99, noads:32.99}, name:'Disney+ / Hulu / HBO Max bundle' },
+    { id:'disneyhulumax', services:['disney','hulu','max'], price:{ads:21.99, noads:34.99}, name:'Disney+ / Hulu / HBO Max bundle' },
     { id:'disneyhuluespn', services:['disney','hulu','espn'], price:{ads:35.99, noads:44.99}, name:'Disney+ / Hulu / ESPN Unlimited bundle' },
-    { id:'disneyhulu', services:['disney','hulu'], price:{ads:12.99, noads:19.99}, name:'Disney+ / Hulu bundle' },
+    { id:'disneyhulu', services:['disney','hulu'], price:{ads:12.99, noads:21.99}, name:'Disney+ / Hulu bundle' },
   ];
 
   const MANAGE_URLS = {
@@ -224,10 +219,9 @@
   }
 
   /* -----------------------------------------------------------------------
-     Sports calendar. Typical US season windows with a typical start DATE,
-     not just a month, because a restart recommendation needs a day to name.
-     These are typical, not a live schedule — nothing here claims to know
-     when a particular game is on, and the UI says "around" for that reason.
+     Sports calendar. Typical US season windows, not a live schedule. The
+     start day is only used to count billing cycles: it is never shown as a
+     date, and nothing here claims to know when a particular game is on.
      Reviewed annually; there is no free per-league schedule feed worth the
      complexity, and month-level accuracy is enough to decide a billing cycle.
      ----------------------------------------------------------------------- */
@@ -305,6 +299,10 @@
      the next one, so "no next date" must not be read as "nothing is on".
      currentlyAiring is derived from the PREVIOUS episode being recent and
      the show's own status still being Running.
+
+     Those dates are when the show airs on ITS channel. confirmOn() below is
+     what decides whether that says anything about the service the customer
+     pays for.
      ----------------------------------------------------------------------- */
   async function lookupShow(query, fetchImpl) {
     const doFetch = fetchImpl || (typeof fetch !== 'undefined' ? fetch : null);
@@ -326,11 +324,35 @@
       return {
         query: title, found: true, id: data.id || null, name: data.name || title,
         status: data.status || null, nextAirDate, prevAirDate, currentlyAiring,
+        ...showHome(data),
         checkedAt: iso(new Date()),
       };
     } catch (err) {
       return null;
     }
+  }
+
+  // Where TVmaze says a show premieres. Only a show with no TV network that
+  // premieres on a streaming service has air dates that are streaming dates.
+  // The Simpsons airs on FOX, and its FOX dates say nothing about Disney+.
+  function showHome(data) {
+    const network = data.network && data.network.name;
+    const web = data.webChannel && data.webChannel.name;
+    return { channel: network || web || null, streamsOn: network ? null : matchServiceId(web) };
+  }
+
+  // Keeps a looked-up show's dates only if they are dates on this service.
+  // airsOn is set when we had a date and could not use it, so the page can say
+  // where the show airs instead of going quiet.
+  function confirmOn(found, serviceName) {
+    const { nextAirDate, currentlyAiring, streamsOn, channel } = found;
+    if (streamsOn && streamsOn === matchServiceId(serviceName)) {
+      return { nextAirDate, currentlyAiring, airsOn: null };
+    }
+    return {
+      nextAirDate: null, currentlyAiring: false,
+      airsOn: nextAirDate || currentlyAiring ? (channel || 'another channel') : null,
+    };
   }
 
   /* -----------------------------------------------------------------------
@@ -390,6 +412,9 @@
     ));
 
     const evidence = [];
+    const undated = tagged.filter((i) => i.airsOn);
+    const undatedWhy = undated.length
+      ? `${undated[0].title} airs on ${undated[0].airsOn}, and we can't confirm when new episodes reach ${name}.` : '';
 
     // ---- what is on right now, and what is next ----
     let airingNow = null;
@@ -409,7 +434,7 @@
         evidence.push({
           kind: 'sport', title: SPORT_LABELS[it.title] || it.title, viewer: it.viewer || null,
           state: isSportInSeason(it.title, t) ? 'in season' : 'off-season',
-          nextDate: isSportInSeason(it.title, t) ? null : iso(nextSeasonStart(it.title, t)),
+          nextDate: null,
           source: 'StreamNavigator season calendar', approximate: true,
         });
         continue;
@@ -424,7 +449,7 @@
       }
       evidence.push({
         kind: 'show', title: it.title, viewer: it.viewer || null,
-        state: it.currentlyAiring ? 'airing now' : (nd ? 'scheduled' : (it.found === false ? 'not found' : 'no date announced')),
+        state: it.airsOn ? `airs on ${it.airsOn}, no confirmed date on ${name}` : it.currentlyAiring ? 'airing now' : (nd ? 'scheduled' : (it.found === false ? 'not found' : 'no date announced')),
         nextDate: nd ? iso(nd) : null,
         lastAired: it.prevAirDate || null,
         source: 'TVmaze', checkedAt: it.checkedAt || null,
@@ -448,7 +473,7 @@
     if (svc && svc.nonStreamingBenefits && svc.nonStreamingBenefits === sub.tierId) {
       cautions.push({
         kind: 'bundle-benefits',
-        text: `This ${name} plan comes bundled with Prime, which also carries delivery, Prime Music and the rest. Cancelling it drops all of that, not just the video — treat the figure here as the video part of a much bigger decision.`,
+        text: `If your ${name} comes with a Prime membership, that also carries delivery, Prime Music and the rest. Cancelling it drops all of that, not just the video — treat the figure here as the video part of a much bigger decision.`,
       });
     }
     const viewers = [...new Set(tagged.map((i) => i.viewer).filter(Boolean))];
@@ -487,10 +512,16 @@
       return Object.assign(base, {
         action: 'untracked',
         headline: `Tell us what you watch on ${name}`,
-        why: `We won't guess. Name one show or sport you watch on ${name} and we'll tell you exactly when it's worth paying for — and when it isn't.`,
+        why: `We won't guess. Name one show or sport you watch on ${name} and we'll check whether it has anything new on for you.`,
         savings: 0, confidence: 'none',
       });
     }
+
+    // A typical season start is a month, never a day.
+    const when = next && (next.approximate
+      ? `around ${MONTH_NAMES[next.date.getMonth()]} ${next.date.getFullYear()}`
+      : `on ${prettyDateYear(next.date)}`);
+    const restartOn = next && !next.approximate ? iso(addDays(next.date, -1)) : null;
 
     // ---- paused already ----
     if (status === 'paused') {
@@ -502,29 +533,30 @@
           restartDate: iso(t), savings: 0, confidence: 'high',
         });
       }
-      if (next && daysBetween(t, next.date) <= RESTART_LEAD_DAYS + 1) {
+      if (next && !next.approximate && daysBetween(t, next.date) <= RESTART_LEAD_DAYS + 1) {
         return Object.assign(base, {
           action: 'restart',
           headline: `Restart ${name} before ${prettyDate(next.date)}`,
-          why: `${next.label} ${next.approximate ? 'around' : 'on'} ${prettyDateYear(next.date)}. Turn it back on the day before so you don't miss it.`,
-          restartDate: iso(addDays(next.date, -1)), savings: 0,
-          confidence: next.approximate ? 'medium' : 'high',
+          why: `${next.label} ${when}. Turn it back on the day before so you don't miss it.`,
+          restartDate: restartOn, savings: 0, confidence: 'high',
         });
       }
       if (next) {
         return Object.assign(base, {
           action: 'watch',
-          headline: `Keep ${name} off until ${prettyDate(next.date)}`,
-          why: `${next.label} ${next.approximate ? 'around' : 'on'} ${prettyDateYear(next.date)} — that's ${daysBetween(t, next.date)} days away. We'll remind you two days before.`,
-          restartDate: iso(addDays(next.date, -1)),
+          headline: next.approximate ? `Keep ${name} off for now` : `Keep ${name} off until ${prettyDate(next.date)}`,
+          why: next.approximate
+            ? `${next.label} ${when}. That is when the season usually starts, not a confirmed date, so check the schedule before you pay again.`
+            : `${next.label} ${when} — that's ${daysBetween(t, next.date)} days away.`,
+          restartDate: restartOn,
           savings: round2(price * cyclesBetween(t, next.date, period)),
           confidence: next.approximate ? 'medium' : 'high',
         });
       }
       return Object.assign(base, {
         action: 'watch',
-        headline: `Keep ${name} off — nothing is scheduled`,
-        why: `Nothing you follow on ${name} has an announced return date yet. No date, no reminder — we will not tell you to start paying again on a guess.`,
+        headline: undatedWhy ? `Keep ${name} off for now` : `Keep ${name} off — nothing is scheduled`,
+        why: undatedWhy ? `${undatedWhy} Check there before you pay again.` : `Nothing you follow on ${name} has an announced return date yet. No date, no reminder — we will not tell you to start paying again on a guess.`,
         restartDate: null, savings: round2(price * (period === 'annual' ? 1 : 12)),
         savingsIsRate: true, confidence: 'high',
       });
@@ -557,9 +589,19 @@
         action: 'keep',
         headline: `Keep ${name}`,
         why: beforeFirst
-          ? `${next.label} ${next.approximate ? 'around' : 'on'} ${prettyDateYear(next.date)}, before your ${prettyDate(renewal)} renewal. Cancelling now would only mean paying to switch it back on.`
-          : `${next.label} ${next.approximate ? 'around' : 'on'} ${prettyDateYear(next.date)}. Switching off would skip one charge on ${prettyDate(renewal)} and you would be paying again by ${prettyDate(renewalAfter)} — a round trip for a single month, which is rarely worth it.`,
+          ? `${next.label} ${when}, before your ${prettyDate(renewal)} renewal. Cancelling now would only mean paying to switch it back on.`
+          : `${next.label} ${when}. Switching off would skip one charge on ${prettyDate(renewal)} and you would be paying again by ${prettyDate(renewalAfter)} — a round trip for a single month, which is rarely worth it.`,
         savings: 0, confidence: next.approximate ? 'medium' : 'high',
+      });
+    }
+
+    // ---- active, but we can't date something they watch: don't call it off ----
+    if (undatedWhy) {
+      return Object.assign(base, {
+        action: 'keep',
+        headline: `We can't date what you watch on ${name}`,
+        why: `${undatedWhy} So we won't tell you to switch it off.`,
+        savings: 0, confidence: 'none',
       });
     }
 
@@ -587,7 +629,7 @@
       return Object.assign(base, {
         action: 'keep',
         headline: `Keep ${name} for now`,
-        why: `Nothing you follow is on right now, but ${next.label} ${next.approximate ? 'around' : 'on'} ${prettyDateYear(next.date)} — ${gapDays} days away. Add this subscription's renewal date and we can tell you whether switching off would actually skip a charge.`,
+        why: `Nothing you follow is on right now, but ${next.label} ${when} — ${gapDays} days away. Add this subscription's renewal date and we can tell you whether switching off would actually skip a charge.`,
         savings: 0, confidence: 'medium',
       });
     }
@@ -601,7 +643,7 @@
       return Object.assign(base, {
         action: 'keep',
         headline: `Don't cancel ${name} yet — it's an annual plan`,
-        why: `Nothing you follow is on, but you've prepaid through ${prettyDateYear(renewal)}. Cancelling now forfeits the rest of the year instead of saving anything. We'll tell you two weeks before it renews.`,
+        why: `Nothing you follow is on, but you've prepaid through ${prettyDateYear(renewal)}. Cancelling now forfeits the rest of the year instead of saving anything.`,
         savings: 0, decideOn: iso(addDays(renewal, -14)), confidence: 'high',
       });
     }
@@ -632,7 +674,9 @@
       : '';
 
     const whenBack = next
-      ? `${next.label} ${next.approximate ? 'around' : 'on'} ${prettyDateYear(next.date)}, so restart ${prettyDateYear(addDays(next.date, -1))}.`
+      ? (next.approximate
+        ? `${next.label} ${when}. That is when the season usually starts, not a confirmed date.`
+        : `${next.label} ${when}, so restart ${prettyDateYear(addDays(next.date, -1))}.`)
       : `Nothing you follow on ${name} has an announced return date yet, so we can't tell you when to come back — and we won't invent a date.`;
 
     const lastOn = evidence.filter((e) => e.lastAired).sort((a, b) => (a.lastAired < b.lastAired ? 1 : -1))[0];
@@ -650,7 +694,7 @@
       urgent,
       actBy: iso(actBy),
       actionable: daysToRenewal === null ? true : daysToRenewal <= (period === 'annual' ? 14 : ACT_WINDOW_DAYS),
-      restartDate: next ? iso(addDays(next.date, -1)) : null,
+      restartDate: restartOn,
       cycles: guaranteedCycles, savings,
       // No return date: the saving above is a floor, and every further
       // month off is worth another `price`. The UI must say both.
@@ -697,7 +741,7 @@
     for (const sub of subscriptions) {
       const svc = SERVICES[sub.serviceId];
       const tier = svc ? (svc.tiers.find((t) => t.id === sub.tierId) || svc.tiers[0]) : null;
-      const price = sub.price != null ? Number(sub.price) : (tier ? tier.price : 0);
+      const price = sub.price != null ? Number(sub.price) : ((tier && tier.price) || 0);
       const monthly = sub.billingPeriod === 'annual' ? price / 12 : price;
       currentMonthly += monthly;
 
@@ -723,7 +767,9 @@
     }
 
     // ---- tier right-sizing (only for services we are keeping) ----
-    const keeping = decisions.filter((d) => d.action === 'keep' || d.action === 'restart');
+    // Annual and promo prices are left out: we only hold monthly list prices.
+    const keeping = decisions.filter((d) => (d.action === 'keep' || d.action === 'restart')
+      && d.billingPeriod === 'monthly' && !d.isPromoRate);
     for (const d of keeping) {
       const svc = SERVICES[d.serviceId];
       if (!svc || d.overridden) continue;
@@ -741,10 +787,10 @@
       }
       const sub = subscriptions.find((s) => s.serviceId === d.serviceId);
       const currentTier = svc.tiers.find((t) => t.id === sub.tierId);
-      if (!currentTier) continue;
+      if (!currentTier || currentTier.price == null) continue;
       let ideal = adsOk ? cheapest(svc.tiers) : cheapestAdFree(svc.tiers);
       if (household >= 3) {
-        const need = svc.tiers.filter((t) => t.streams >= 3 && (adsOk || t.adFree)).sort((a, b) => a.price - b.price);
+        const need = svc.tiers.filter((t) => t.price != null && t.streams >= 3 && (adsOk || t.adFree)).sort((a, b) => a.price - b.price);
         if (need.length) ideal = need[0];
       }
       const saving = round2(currentTier.price - ideal.price);
@@ -836,10 +882,11 @@
     return null;
   }
   function nearestTier(svc, price) {
-    let best = svc.tiers[0];
-    let bestDiff = Infinity;
-    svc.tiers.forEach((t) => { const d = Math.abs(t.price - price); if (d < bestDiff) { bestDiff = d; best = t; } });
-    return best;
+    const best = priced(svc.tiers).sort((a, b) => Math.abs(a.price - price) - Math.abs(b.price - price))[0];
+    if (best && Math.abs(best.price - price) <= 1) return best;
+    // Not a price we hold, so it may be a plan whose price we couldn't confirm.
+    return svc.tiers.find((t) => t.id === svc.nonStreamingBenefits)
+      || svc.tiers.find((t) => t.price == null) || best;
   }
   function rowToSubscription(row) {
     const matchId = matchServiceId(row.service_name);
@@ -866,13 +913,15 @@
       viewer: f.viewer || null,
       nextAirDate: f.next_air_date || null,
       currentlyAiring: !!f.currently_airing,
+      airsOn: f.airs_on || null,
       checkedAt: f.checked_at ? String(f.checked_at).slice(0, 10) : null,
     };
   }
 
-  function cheapest(tiers) { return [...tiers].sort((a, b) => a.price - b.price)[0]; }
+  function priced(tiers) { return tiers.filter((t) => t.price != null); }
+  function cheapest(tiers) { return priced(tiers).sort((a, b) => a.price - b.price)[0]; }
   function cheapestAdFree(tiers) {
-    const f = [...tiers].filter((t) => t.adFree).sort((a, b) => a.price - b.price);
+    const f = priced(tiers).filter((t) => t.adFree).sort((a, b) => a.price - b.price);
     return f[0] || cheapest(tiers);
   }
   // Which catalog service is a title's flagship home? Used to suggest a
@@ -889,7 +938,7 @@
   return {
     CATALOG_VERIFIED, PRICING, MONTH_NAMES, SERVICES, BUNDLES, MANAGE_URLS,
     SPORT_SEASONS, SPORT_LABELS, MIN_PAUSE_DAYS, RESTART_LEAD_DAYS, ACT_WINDOW_DAYS,
-    analyze, decide, lookupShow, manageLink,
+    analyze, decide, lookupShow, showHome, confirmOn, manageLink,
     isSportInSeason, nextSeasonStart, nextRenewalFrom, cyclesBetween,
     serviceForTitle, cheapest, cheapestAdFree,
     SERVICE_ALIASES, matchServiceId, nearestTier, rowToSubscription, favoriteToItem,

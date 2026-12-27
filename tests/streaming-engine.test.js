@@ -82,7 +82,9 @@ test('KEEP a sports service during its own season', () => {
 test('SUSPEND that same service out of season', () => {
   const d = decide(sub({ serviceId: 'espn', tierId: 'select', price: 12.99, renewalDate: '2026-06-15' }), [sport('nfl', 'espn')], JUNE);
   assert.strictEqual(d.action, 'suspend', 'ESPN was kept through the NFL off-season');
-  assert.ok(d.restartDate, 'no restart date offered');
+  // A typical season start is a month, not a date to act on.
+  assert.strictEqual(d.restartDate, null);
+  assert.ok(/around September 2026/.test(d.why) && !/September \d{1,2}[ ,.]/.test(d.why), d.why);
   assert.ok(d.savings > 0, 'a whole off-season suspend saved nothing');
 });
 
@@ -433,13 +435,46 @@ test('the catalog says when it was last verified, and both pages show it', () =>
   }
 });
 
-test('every service carries a price, a check date and a pause policy', () => {
+test('every price has a source and a check date, and an unconfirmed one is null', () => {
   for (const [id, svc] of Object.entries(SERVICES)) {
     assert.ok(svc.tiers.length > 0, `${id} has no tiers`);
-    assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(svc.checked || ''), `${id} has no checked date`);
     assert.strictEqual(typeof svc.canPause, 'boolean', `${id} does not say whether it can be paused`);
-    for (const t of svc.tiers) assert.ok(typeof t.price === 'number' && t.price > 0, `${id}/${t.id} has no price`);
+    for (const t of svc.tiers) assert.ok(t.price === null || t.price > 0, `${id}/${t.id} has a bad price`);
+    if (svc.tiers.some((t) => t.price !== null)) {
+      assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(svc.checked || ''), `${id} has no checked date`);
+      assert.ok(svc.source, `${id} does not say where its price came from`);
+    }
   }
+});
+
+test('an unconfirmed price is never compared or guessed at', () => {
+  assert.strictEqual(E.cheapest([{ price: null }, { price: 9 }]).price, 9);
+  assert.strictEqual(E.nearestTier(SERVICES.youtubetv, 82.99).id, 'base');
+  const r = E.analyze({
+    subscriptions: [{ serviceId: 'crunchyroll', tierId: 'megafan', price: 13.99, billingPeriod: 'monthly', status: 'active' }],
+    watchlist: [show({ serviceId: 'crunchyroll', currentlyAiring: true })], adsOk: true,
+  }, { today: JUNE });
+  assert.strictEqual(r.currentMonthly, 13.99);
+  assert.deepStrictEqual(r.actions, []);
+});
+
+test('a TV network date is not a streaming date', () => {
+  const home = (network, web) => E.showHome({ network: network && { name: network }, webChannel: web && { name: web } });
+  const found = (h) => ({ nextAirDate: '2026-07-01', currentlyAiring: true, ...h });
+  assert.strictEqual(E.confirmOn(found(home(null, 'Apple TV')), 'Apple TV').nextAirDate, '2026-07-01');
+  assert.strictEqual(E.confirmOn(found(home(null, 'Netflix')), 'Hulu').nextAirDate, null);
+  assert.deepStrictEqual(E.confirmOn(found(home('FOX', null)), 'Disney+'),
+    { nextAirDate: null, currentlyAiring: false, airsOn: 'FOX' });
+});
+
+test('a show we cannot date never gets its service cancelled', () => {
+  const undated = show({ title: 'The Simpsons', nextAirDate: null, airsOn: 'FOX' });
+  const on = decide(sub({ renewalDate: '2026-06-15' }), [undated], JUNE);
+  assert.strictEqual(on.action, 'keep');
+  assert.ok(/airs on FOX, and we can't confirm/.test(on.why), on.why);
+  const off = decide(sub({ status: 'paused' }), [undated], JUNE);
+  assert.strictEqual(off.action, 'watch');
+  assert.strictEqual(off.restartDate, null);
 });
 
 test('the fee is the recommended one, and below the defensible ceiling', () => {

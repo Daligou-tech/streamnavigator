@@ -24,3 +24,32 @@ for (const slug of ['home-maintenance', 'government-money']) {
     assert.ok(read('api/generate-paid-navigator.js').includes(`'${slug}'`));
   });
 }
+
+// Not for sale since 2026-12-27. The files stay, the pages redirect.
+const CLOSED = ['contractor', 'property-tax', 'rental', 'landlord', 'insurance', 'buying', 'hoa', 'hoa-scorecard', 'closing', 'closing-scorecard'];
+
+test('no public page links to a report that is not for sale', () => {
+  const { redirects } = JSON.parse(read('vercel.json'));
+  const internal = [...CLOSED, 'home-maintenance', 'government-money'].map((s) => `${s}.html`);
+  const visible = fs.readdirSync(ROOT).filter((f) => /\.(html|xml)$/.test(f) && !internal.includes(f));
+  for (const slug of CLOSED) {
+    assert.ok(redirects.some((r) => r.source === `/${slug}` && r.permanent === false), slug);
+    const linking = visible.filter((f) => new RegExp(`(["']|streamnavigator\\.ai)/${slug}["'<#?]`).test(read(f)));
+    assert.deepEqual(linking, [], slug);
+  }
+});
+
+test('the home page says nothing is for sale', () => {
+  assert.match(read('index.html'), /Nothing is for sale\./);
+});
+
+test('the two free scorecards keep the report form out of sight', () => {
+  for (const f of ['subscriptions.html', 'home-savings.html']) {
+    const html = read(f);
+    const before = html.slice(0, html.indexOf('<div hidden>')).replace(/<!--[\s\S]*?-->/g, '');
+    for (const id of ['pay-btn', 'intake-email', 'upload-zone', 'gate']) {
+      assert.ok(html.includes(`id="${id}"`) && !before.includes(`id="${id}"`), `${f} ${id}`);
+    }
+    assert.doesNotMatch(before, /price-amount|buy the report|Sample report/);
+  }
+});

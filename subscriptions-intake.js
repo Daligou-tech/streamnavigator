@@ -345,8 +345,6 @@
       }).join(', ') + ' — you are buying the same thing more than once.');
     }
     notes.push('Worked out in your browser. Nothing here has been sent anywhere.');
-    notes.push('The report names which line is which, what to do about each, the dates, and the '
-      + 'cancellation links we hold.');
     body.appendChild(el('div', { class: 'sc-foot', text: notes.join(' ') }));
   }
 
