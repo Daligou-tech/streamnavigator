@@ -628,7 +628,7 @@ check('PAYMENT_NOT_FRONT_LOADED', 'More than half the price is held until work i
         return {
           checkId: 'PAYMENT_NOT_FRONT_LOADED',
           quote: q.label,
-          title: `${label(q)} holds more than half the price until the work is done`,
+          title: `${label(q)} asks for ${pct}% of the price before work starts`,
           severity: Severity.WITHIN_NORMS,
           evidence: EvidenceKind.DOCUMENT_TERMS,
           actionability: Actionability.NONE,

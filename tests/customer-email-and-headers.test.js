@@ -29,6 +29,7 @@ const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 // Everything that sends through Resend to a CUSTOMER. api/_lib/alerts.js is left
 // out on purpose: it mails the operator, not a customer.
 const CUSTOMER_SENDERS = [
+  'api/_lib/account-email.js',
   'api/_lib/report-delivery.js',
   'api/_lib/scorecard-link.js',
   'api/email-report-pdf.js',

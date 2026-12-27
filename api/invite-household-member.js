@@ -3,8 +3,8 @@
 // account owners see.
 //
 // Why this needs a server function instead of running straight from the
-// browser: inviting someone requires Supabase's Admin API (to actually send
-// a signup email), which only works with the service_role/secret key — a
+// browser: inviting someone requires Supabase's Admin API (to create their
+// sign-up link), which only works with the service_role/secret key — a
 // key that must never reach the browser. This function verifies the caller
 // really is a paying Family-plan owner (using their own login session, not
 // anything the browser could fake) before it will send an invite or touch
@@ -13,13 +13,10 @@
 // Requires the same SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY environment
 // variables already used by api/refresh-shows.js and api/stripe-webhook.js.
 //
-// NOTE: this depends on Supabase's built-in invite email actually being
-// configured and deliverable for your project (Authentication -> Emails in
-// the Supabase dashboard). That's a live setting on your project this code
-// can't verify — send yourself a test invite once this is deployed to
-// confirm the email arrives.
+// The email itself goes through Resend: see api/_lib/account-email.js.
 
 const { createClient } = require('@supabase/supabase-js');
+const { DASHBOARD_URL, sendAccountEmail } = require('./_lib/account-email');
 
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -107,19 +104,27 @@ module.exports = async function handler(req, res) {
     return;
   }
 
-  const redirectTo = process.env.PUBLIC_APP_URL
-    ? `${process.env.PUBLIC_APP_URL.replace(/\/$/, '')}/dashboard.html`
-    : `https://${req.headers.host}/dashboard.html`;
-
-  const { error: inviteError } = await admin.auth.admin.inviteUserByEmail(inviteEmail, { redirectTo });
-  if (inviteError) {
-    // A common case: this email already has an account. They can still be
-    // added as a household member — they'll just log in normally instead
-    // of following an invite link — so don't hard-fail here.
-    if (!/already registered|already exists/i.test(inviteError.message || '')) {
-      res.status(502).json({ ok: false, error: `Could not send invite email: ${inviteError.message}` });
-      return;
-    }
+  const { data: invite, error: inviteError } = await admin.auth.admin.generateLink({
+    type: 'invite', email: inviteEmail, options: { redirectTo: DASHBOARD_URL },
+  });
+  // email_exists is a common case: they already have an account, so they log
+  // in normally instead of following an invite link.
+  const hasAccount = inviteError && inviteError.code === 'email_exists';
+  try {
+    if (inviteError && !hasAccount) throw inviteError;
+    await sendAccountEmail(inviteEmail, 'You are invited to a StreamNavigator Family plan', [
+      `${owner.email} invited you to share their StreamNavigator Family plan. It costs you nothing.`,
+      '',
+      ...(hasAccount
+        ? ['You already have an account. Log in with this email address to join:', DASHBOARD_URL]
+        : ['Use this link to choose a password and join:', invite.properties.action_link, '', 'The link works once and expires soon.']),
+      '',
+      'If you do not know this person, ignore this email.',
+    ]);
+  } catch (err) {
+    console.error('[invite-household-member] invite email failed:', err.code || err.message);
+    res.status(502).json({ ok: false, error: 'Could not send the invite email. Please try again in a few minutes.' });
+    return;
   }
 
   const { error: insertError } = await admin

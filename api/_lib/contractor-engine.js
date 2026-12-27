@@ -360,6 +360,7 @@ async function generateContractorReport(submissionId) {
     const labels = extraction.quotes.map((q) => q.label);
     const review = await reviewDocuments(ANTHROPIC_API_KEY, contentBlocks, {
       found: audited.findings.filter((f) => f.severity !== Severity.WITHIN_NORMS),
+      passed: audited.findings.filter((f) => f.severity === Severity.WITHIN_NORMS),
       recipients: labels,
     });
     review.findings.forEach((f) => {

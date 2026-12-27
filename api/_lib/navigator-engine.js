@@ -2062,6 +2062,7 @@ Then do what you can. Work only from what is legibly present, flag anything that
     if (REVIEWED[submission.product]) {
       review = await reviewDocuments(ANTHROPIC_API_KEY, contentBlocks, {
         found: auditFindings.filter((f) => (f.severity || f.category) !== 'within_norms'),
+        passed: auditFindings.filter((f) => (f.severity || f.category) === 'within_norms'),
         recipients: REVIEWED[submission.product],
       });
       review.findings.forEach((f) => { f[`ask${f.recipient[0].toUpperCase()}${f.recipient.slice(1)}`] = true; });
