@@ -429,6 +429,7 @@ check(
       if (found) found.push(unit); else groups.push([unit]);
     }
 
+    const monthToMonth = (unit) => /month/i.test(unit.lease_end || '');
     const findings = [];
     let compared = 0;
     for (const group of groups) {
@@ -445,15 +446,18 @@ check(
           title: `Unit ${unit.unit_id} rents for ${money(rent)} against ${money(mid)} for identical units in the same building`,
           severity: Severity.BELOW_INTERNAL_COMP,
           evidence: EvidenceKind.INTERNAL_COMPARABLE,
-          actionability: Actionability.AT_RENEWAL,
+          actionability: monthToMonth(unit) ? Actionability.ACT_NOW : Actionability.AT_RENEWAL,
           basis: `Your own rent roll lists ${group.length} units of the same floorplan `
             + `(${unit.bedrooms}BD/${unit.bathrooms}BA, about ${unit.sqft} sq ft). The median rent among `
             + `them is ${money(mid)}. Unit ${unit.unit_id} is ${money(gap)} a month below that — `
             + `${pct(gap / mid)} below. This comparison is between units in your own building, not `
             + 'against the wider market, so it holds regardless of what the local market is doing. '
             + 'Condition may justify part of the gap.'
-            + (unit.lease_end ? ` The lease runs to ${unit.lease_end}.` : ''),
-          recommendedAction: unit.lease_end
+            + (monthToMonth(unit) ? ' The tenant is month to month, so there is no renewal date to wait for.'
+              : unit.lease_end ? ` The lease runs to ${unit.lease_end}.` : ''),
+          recommendedAction: monthToMonth(unit)
+            ? 'You can raise the rent once you give the notice your state and city require. Check that notice period first.'
+            : unit.lease_end
             ? `Plan the renewal for ${unit.lease_end} now. Check your state and city notice period before sending anything.`
             : 'Plan the increase for the next renewal, after checking your state and city notice period.',
           charged: rent * 12,
@@ -769,6 +773,38 @@ check(
 );
 
 // -- 10. Does the escrow payment match what it is meant to disburse? ---------
+//
+// A payment above the bills is not a refund. The money sits in the customer's
+// own account, and part of it is the reserve that carries the account through
+// the months when bills fall due. So the finding is about the monthly payment,
+// and any surplus is measured where the balance is lowest, never as a year's
+// difference.
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
+  'October', 'November', 'December'];
+
+// Rolls the balance forward a year from the statement, using the bills it lists.
+// Null unless those bills are all dated and are the ones being tested.
+function lowestEscrowBalance(loan, monthly, disbursed) {
+  const balance = num(loan.escrow_balance);
+  const from = /^(\d{4})-(\d{2})/.exec(loan.statement_date || '');
+  const bills = arr(loan.escrow_bills_paid);
+  const dated = bills.every((b) => b && MONTHS[num(b.month) - 1] && num(b.amount) > 0);
+  if (balance === null || !from || !bills.length || !dated) return null;
+  if (Math.abs(sum(bills.map((b) => num(b.amount))) - disbursed) >= 1) return null;
+
+  let held = balance;
+  let lowest = null;
+  let emptyIn = null;
+  for (let i = 0; i < 12; i += 1) {
+    const at = Number(from[2]) + i;               // the month after the statement, counted from 0
+    held += monthly - sum(bills.filter((b) => num(b.month) - 1 === at % 12).map((b) => num(b.amount)));
+    const when = `${MONTHS[at % 12]} ${Number(from[1]) + Math.floor(at / 12)}`;
+    if (!lowest || held < lowest.amount) lowest = { amount: held, when };
+    if (held < 0 && !emptyIn) emptyIn = when;
+  }
+  return { amount: Math.round(lowest.amount * 100) / 100, when: lowest.when, emptyIn };
+}
+
 check(
   'ESCROW_RECONCILES',
   'Monthly escrow against the annual taxes and insurance it funds',
@@ -786,10 +822,9 @@ check(
     const collected = monthly * 12;
     const gap = Math.round((collected - disbursed) * 100) / 100;
 
-    // A cushion of up to one sixth of annual disbursements is permitted under
-    // RESPA, so a small positive gap is normal and worth saying so.
-    const cushionCap = disbursed / 6;
-    if (gap >= -50 && gap <= cushionCap + 50) {
+    // Two months of bills is the reserve lenders usually hold.
+    const reserve = disbursed / 6;
+    if (gap >= -50 && gap <= reserve + 50) {
       return {
         checkId: 'ESCROW_RECONCILES',
         title: 'Your escrow payment matches the taxes and insurance it is collected to pay',
@@ -798,35 +833,60 @@ check(
         actionability: Actionability.ACT_NOW,
         basis: `${money(monthly)} a month is ${money(collected)} a year, against ${money(taxes)} of taxes `
           + `and ${money(insurance)} of insurance — ${money(disbursed)} disbursed. `
-          + (Math.abs(gap) < 1 ? 'The two reconcile exactly.' : `A ${money(gap)} difference, inside the permitted cushion.`),
+          + (Math.abs(gap) < 1 ? 'The two reconcile exactly.'
+            : `A ${money(gap)} difference, no more than the reserve lenders usually hold.`),
         charged: collected,
         expected: disbursed,
         dollarImpact: null,
-        detail: { gap, cushionCap },
+        detail: { gap, reserve },
       };
     }
+
+    const needed = Math.round((disbursed / 12) * 100) / 100;
+    const monthlyGap = Math.round((monthly - needed) * 100) / 100;
+    const over = gap > 0;
+    const lowest = lowestEscrowBalance(l, monthly, disbursed);
+    const basis = [
+      `Your escrow payment is ${money(monthly)} a month. The bills it pays, ${money(taxes)} of taxes and `
+        + `${money(insurance)} of insurance, average ${money(needed)} a month.`,
+    ];
+    if (lowest && over) {
+      const surplus = Math.round((lowest.amount - reserve) * 100) / 100;
+      basis.push(`Your statement shows ${money(l.escrow_balance)} in the account. If the same bills come at the same `
+        + `times, the balance is lowest in ${lowest.when}, at ${lowest.amount < 0 ? '-' : ''}${money(lowest.amount)}. `
+        + `Lenders usually keep about two months of bills in reserve, here ${money(reserve)}, so `
+        + (surplus >= 50
+          ? `only about ${money(surplus)} looks like surplus at that point.`
+          : 'there is little or no surplus to send back.'));
+    } else if (lowest && lowest.emptyIn) {
+      basis.push(`From the ${money(l.escrow_balance)} now in the account, the balance would run out in ${lowest.emptyIn}.`);
+    }
+    basis.push(over
+      ? `The ${money(gap)} a year is not a refund you are owed. It stays in your account, and what is at stake is `
+        + 'whether the payment can come down. Federal limits on escrow reserves do not cover loans made mainly for '
+        + 'business, which a rental loan usually is, so your loan contract sets the limit.'
+      : 'A payment below the bills usually leads to a shortage bill and a higher payment later.');
+
     return {
       checkId: 'ESCROW_RECONCILES',
-      title: gap > 0
-        ? 'Your escrow collects more than the taxes and insurance it is meant to fund'
-        : 'Your escrow collects less than the taxes and insurance it is meant to fund',
-      severity: Severity.CONFIRMED_ERROR,
+      title: `Your monthly escrow payment looks about ${money(monthlyGap)} too ${over ? 'high' : 'low'} for the bills it pays`,
+      // Only the lender's analysis settles it: next year's bills may differ.
+      severity: Severity.REQUIRES_DOCUMENTATION,
       evidence: EvidenceKind.INTERNAL_ARITHMETIC,
       actionability: Actionability.ACT_NOW,
-      basis: `${money(monthly)} a month is ${money(collected)} a year. Your documents' figures for `
-        + `taxes (${money(taxes)}) and insurance (${money(insurance)}) come to ${money(disbursed)}. `
-        + `The difference is ${money(gap)}` + (gap > 0
-          ? ', more than the cushion a servicer may hold. An over-collection is your money, refundable on request.'
-          : '. An under-collection becomes a shortage bill and a higher payment later.'),
-      recommendedAction: gap > 0
-        ? 'Request an escrow analysis and a refund of the surplus.'
-        : 'Ask the servicer to re-run the escrow analysis now rather than meeting a shortage next year.',
-      charged: collected,
-      expected: disbursed,
-      dollarImpact: Math.abs(gap),
-      impactKind: gap > 0 ? ImpactKind.RECOVERABLE : ImpactKind.ERROR,
+      basis: basis.join(' '),
+      recommendedAction: over
+        ? 'Ask the lender for an escrow analysis and a lower monthly payment. Do not count on a refund.'
+        : 'Ask the lender to re-run the escrow analysis now rather than meeting a shortage next year.',
+      charged: monthly,
+      expected: needed,
+      dollarImpact: Math.abs(monthlyGap),
+      impactKind: ImpactKind.ERROR,
       askServicer: true,
-      detail: { gap, cushionCap },
+      letterAsk: `My escrow payment is ${money(monthly)} a month. The taxes and insurance it pays come to `
+        + `${money(disbursed)} a year, which is ${money(needed)} a month. Could you run an escrow analysis and tell me `
+        + (over ? 'whether the payment can come down?' : 'whether the payment needs to change?'),
+      detail: { gap, reserve, lowest },
     };
   },
 );

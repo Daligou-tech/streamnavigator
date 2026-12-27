@@ -462,3 +462,60 @@ test('net operating income is worked out when the statement prints none, but onl
   assert.equal(read(41000).income.net_operating_income, undefined);
   assert.ok(find(runRentalAudit(read(36969.5)), 'DEBT_COVERAGE').length);
 });
+
+// --- escrow: a high payment is not a refund ---------------------------------
+
+const escrowLoan = (extra) => ({
+  escrow_monthly: 1294.5, escrow_taxes_annual: 7318, escrow_insurance_annual: 4416,
+  statement_date: '2026-12-01', escrow_balance: 6240.18,
+  escrow_bills_paid: [
+    { item: 'Taxes, first half', month: 1, amount: 3659 },
+    { item: 'Taxes, second half', month: 6, amount: 3659 },
+    { item: 'Hazard insurance', month: 5, amount: 4416 },
+  ],
+  ...extra,
+});
+const escrow = (extra) => one(runRentalAudit({ expenses: [], loan: escrowLoan(extra) }), 'ESCROW_RECONCILES');
+
+test('an escrow payment above its bills is a payment to lower, never a yearly refund', () => {
+  const f = escrow();
+  assert.match(f.title, /about \$316\.67 too high/);
+  assert.equal(f.dollarImpact, 316.67);
+  assert.notEqual(f.impactKind, ImpactKind.RECOVERABLE);
+  // Worked by hand: 6,240.18 + 6 x 1,294.50 - 3,659 - 4,416 - 3,659.
+  assert.match(f.basis, /lowest in June 2027, at \$2,273\.18/);
+  assert.match(f.basis, /in reserve, here \$1,955\.67, so only about \$317\.51 looks like surplus/);
+  assert.match(f.basis, /not a refund you are owed/);
+  assert.doesNotMatch(f.letterAsk, /refund|surplus|3,800/);
+  assert.match(f.letterAsk, /\$977\.83 a month/);
+});
+
+test('with a thinner balance the report says there is nothing to send back', () => {
+  assert.match(escrow({ escrow_balance: 5000 }).basis, /little or no surplus/);
+});
+
+test('without a dated balance, or with bills that are not the ones tested, no balance is projected', () => {
+  for (const extra of [
+    { escrow_balance: undefined }, { statement_date: undefined }, { escrow_bills_paid: [] },
+    { escrow_bills_paid: [{ item: 'Taxes', month: 1, amount: 3659 }] },
+  ]) {
+    const f = escrow(extra);
+    assert.equal(f.detail.lowest, null);
+    assert.doesNotMatch(f.basis, /in the account/);
+    assert.match(f.title, /too high/);
+  }
+});
+
+test('an escrow payment below its bills says when the account runs out', () => {
+  const f = escrow({ escrow_monthly: 700, escrow_balance: 3000 });
+  assert.match(f.title, /about \$277\.83 too low/);
+  assert.match(f.basis, /run out in May 2027/);
+});
+
+test('a month-to-month tenant is not told to wait for a renewal', () => {
+  const x = leakyFourplex();
+  x.units.find((u) => u.unit_id === '1').lease_end = 'Month to month';
+  const f = one(runRentalAudit(x), 'UNIT_BELOW_INTERNAL_COMP');
+  assert.doesNotMatch(f.basis + f.recommendedAction, /renewal for|next renewal|runs to/);
+  assert.equal(f.actionability, 'actionable_now');
+});
