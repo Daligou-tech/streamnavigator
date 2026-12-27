@@ -293,13 +293,12 @@ test('the audit module offers no way to compare a charge against an outside figu
 
 // --- tolerance buckets ------------------------------------------------------
 
-test('no written provider list pushes shoppable services to zero tolerance', () => {
-  const [b, why] = assignBucket(
-    { label: 'Settlement Fee', amount: 695, category: 'settlement_service', shoppable: true },
-    false
-  );
-  assert.equal(b, Bucket.ZERO);
-  assert.match(why, /no written list/);
+test('without a written provider list a shoppable service keeps the 10% limit', () => {
+  // Comment 19(e)(3)(iii)-2: whoever the consumer chose, unless it is an affiliate.
+  const fee = { label: 'Settlement Fee', amount: 695, category: 'settlement_service', shoppable: true };
+  assert.equal(assignBucket(fee, false)[0], Bucket.TEN_PCT);
+  assert.equal(assignBucket({ ...fee, providerOnLenderList: false }, false)[0], Bucket.TEN_PCT);
+  assert.equal(assignBucket({ ...fee, category: 'affiliate_service' }, false)[0], Bucket.ZERO);
 });
 
 test('a shoppable service taken from the list is 10% cumulative', () => {
@@ -316,9 +315,9 @@ test('shopping off-list removes the tolerance', () => {
   assert.equal(b, Bucket.NO_TOL);
 });
 
-test("don't-know defaults to the conservative bucket", () => {
+test("don't-know keeps the 10% limit", () => {
   const [b] = assignBucket({ category: 'settlement_service', shoppable: true }, null);
-  assert.equal(b, Bucket.ZERO);
+  assert.equal(b, Bucket.TEN_PCT);
 });
 
 test('transfer tax is zero tolerance; prepaid interest has none', () => {
@@ -422,13 +421,13 @@ test('taxes lumped with recording fees on the Loan Estimate do not hide an incre
   assert.equal(ten.dollarImpact, 177.5);
 });
 
-test('answering "no" to the provider-list question moves money into the zero bucket', () => {
+test('answering "no" to the provider-list question still allows a rise of up to 10%', () => {
   const base = le('LE1', '2026-01-05', null, null,
     { t: { label: 'Settlement fee', amount: 600, category: 'settlement_service', shoppable: true } });
   const out = analyzeTolerances(base,
     { t: { label: 'Settlement fee', amount: 650, category: 'settlement_service', shoppable: true } }, false);
-  assert.equal(out[0].checkId, 'TRID_ZERO_TOLERANCE');
-  assert.equal(out[0].dollarImpact, 50);
+  assert.equal(out[0].checkId, 'TRID_TEN_PERCENT');
+  assert.equal(out[0].severity, Severity.WITHIN_NORMS);
 });
 
 test('a charge we cannot match is reported as ambiguous, not as an increase', () => {
@@ -690,9 +689,9 @@ test('Section A and B are zero tolerance whatever the label says', () => {
   assert.match(assignBucket({ section: 'B', label: 'Appraisal Fee' }, true)[1], /Did Not Shop For/);
 });
 
-test('Section C follows the written provider list, not the category', () => {
+test('Section C has the 10% limit, unless the provider is outside a list the lender gave', () => {
   assert.equal(assignBucket({ section: 'C', label: 'Title - Settlement Fee' }, true)[0], Bucket.TEN_PCT);
-  assert.equal(assignBucket({ section: 'C', label: 'Title - Settlement Fee' }, false)[0], Bucket.ZERO);
+  assert.equal(assignBucket({ section: 'C', label: 'Title - Settlement Fee' }, false)[0], Bucket.TEN_PCT);
   assert.equal(
     assignBucket({ section: 'C', label: 'Title - Settlement Fee', providerOnLenderList: false }, true)[0],
     Bucket.NO_TOL

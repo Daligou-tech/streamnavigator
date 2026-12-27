@@ -815,18 +815,18 @@ const NO_TOL_CATEGORIES = new Set([
   'optional_product', 'non_required_service',
 ]);
 
-// The Step-2 question about the written provider list is load-bearing. Under
-// 1026.19(e)(3)(ii) the 10% bucket is only available for shoppable services
-// when the creditor actually delivered the written list; commentary to
-// 1026.19(e)(1)(vi) provides that if it did not, good faith is measured under
-// (e)(3)(i) — zero tolerance. Answering "no" moves money into the bucket where
-// any increase is a cure.
+// The Step-2 question about the written provider list decides one thing: a
+// provider the customer found outside the list has no limit only if the lender
+// gave a list to be outside of. Without one, comment 19(e)(3)(iii)-2 keeps the
+// charge in the 10% group whoever the customer chose, unless the provider is the
+// lender's affiliate, which is zero tolerance.
+//
 // Sections are printed on the form and prescribed by regulation, so they decide
 // the tolerance bucket far more reliably than a category a model inferred:
 //
 //   A  Origination Charges ............... zero tolerance, 1026.19(e)(3)(i)
 //   B  Services Borrower Did Not Shop For  zero tolerance — unshoppable by definition
-//   C  Services Borrower Did Shop For .... depends on the written provider list
+//   C  Services Borrower Did Shop For .... 10% cumulative, or none if off the lender's list
 //   E  Taxes and Other Government Fees ... split: taxes zero, recording fees 10%
 //   F  Prepaids .......................... no tolerance, 1026.19(e)(3)(iii)
 //   G  Initial Escrow Payment ............ no tolerance
@@ -861,13 +861,11 @@ function assignBucket(charge, lenderProvidedWrittenList) {
 
   const shoppable = charge.shoppable || section === 'C';
   if (shoppable) {
-    if (lenderProvidedWrittenList === false)
-      return [Bucket.ZERO, 'no written list of providers was given, so the shopping exception is unavailable and this is tested at zero tolerance'];
-    if (lenderProvidedWrittenList === null || lenderProvidedWrittenList === undefined)
-      return [Bucket.ZERO, 'whether a written provider list was given is unknown; tested at zero tolerance pending confirmation'];
-    if (charge.providerOnLenderList === false)
+    if (lenderProvidedWrittenList === true && charge.providerOnLenderList === false)
       return [Bucket.NO_TOL, "consumer selected a provider not on the lender's written list"];
-    return [Bucket.TEN_PCT, "shoppable service taken from the lender's written list"];
+    if (charge.category === 'affiliate_service')
+      return [Bucket.ZERO, "a service from the lender's affiliate"];
+    return [Bucket.TEN_PCT, 'a service the consumer could shop for, 10% cumulative bucket under 1026.19(e)(3)(ii)'];
   }
 
   // Fall back to the category only where no usable section was printed — an ALTA

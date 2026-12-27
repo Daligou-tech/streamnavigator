@@ -94,12 +94,11 @@ for (const c of CASES) {
   });
 }
 
-test('a shoppable Section C charge drops to zero tolerance when no written list was given', () => {
-  // Not a bug — 1026.19(e)(1)(vi). Without the written list the shopping
-  // exception is unavailable, so good faith is measured at zero tolerance.
+test('a shoppable Section C charge keeps the 10% limit when no written list was given', () => {
+  // Comment 19(e)(3)(iii)-2.
   const charge = { label: 'Survey Fee', amount: 700, category: 'survey', section: 'C', shoppable: false };
   const [bucket] = audit.assignBucket(charge, false);
-  assert.equal(bucket, 'zero_tolerance');
+  assert.equal(bucket, 'ten_percent_cumulative');
 });
 
 // --- the plumbing -----------------------------------------------------------

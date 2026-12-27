@@ -6,9 +6,8 @@
 //   * property type / occupancy drives HOA and condo questionnaire charges,
 //     escrow requirements, and investment-property handling.
 //   * whether the lender supplied a WRITTEN list of service providers decides
-//     which TRID tolerance bucket the shoppable services fall into. Without the
-//     list the creditor cannot rely on the shopping exception, and those charges
-//     are tested at zero tolerance — where any increase is a potential cure.
+//     which TRID tolerance bucket the shoppable services fall into. Only with
+//     a list can a provider chosen outside it be free of the 10% limit.
 //     "Don't know" is not treated as "yes"; see normalizeProviderListAnswer.
 //
 // The access token is required. Without it, knowing a submission id would let
