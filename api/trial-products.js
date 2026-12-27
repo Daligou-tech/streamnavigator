@@ -59,7 +59,7 @@ const { generateContractorReport } = require('./_lib/contractor-engine');
 const { generatePurchaseReport } = require('./_lib/purchase-engine');
 GATEWAY_READY.push(...supa.ALLOWED_PRODUCTS);
 
-const doc = (name) => ({ name, type: 'application/pdf', dataBase64: fs.readFileSync(path.join(process.cwd(), 'trial-docs', name)).toString('base64') });
+const doc = (name) => ({ name: path.basename(name), type: 'application/pdf', dataBase64: fs.readFileSync(path.join(process.cwd(), 'trial-docs', name)).toString('base64') });
 const ORDERS = {
   closing: async () => ({ files: [doc('closing-disclosure.pdf'), doc('loan-estimate.pdf')], property_type: 'single_family', provider_list: 'yes', transaction_type: 'purchase' }),
   insurance: async () => ({ formData: { category: 'Home' }, files: [doc('insurance-renewal-notice.pdf'), doc('insurance-prior-policy.pdf')] }),
@@ -87,6 +87,15 @@ const ORDERS = {
   contractor: async () => ({ formData: { state: 'CA', home_sqft: 1850, quoted_at_home: 'yes', category: 'HVAC', description: 'Replace the AC. The salesperson came to the house.' }, files: [doc('comfort-kings-proposal.pdf'), doc('valley-air-estimate.pdf')] }),
   rental: async () => ({ formData: { description: 'Fourplex, managed. Cash flow keeps shrinking.' }, files: [doc('owner-statement.pdf'), doc('maintenance-log.pdf'), doc('mortgage-and-insurance.pdf')] }),
 };
+// Longer documents with hidden traps: used when the run id starts with "l".
+const LONG = {
+  closing: async () => ({ files: ['closing-disclosure-2027-01-08', 'loan-estimate-2026-12-02', 'loan-estimate-revised-2026-12-15', 'purchase-contract-addendum'].map(long), property_type: 'single_family', provider_list: 'yes', transaction_type: 'purchase' }),
+  insurance: async () => ({ formData: { category: 'Home' }, files: ['okafor-renewal-packet-2027', 'okafor-policy-2026'].map(long) }),
+  contractor: async () => ({ formData: { state: 'CA', home_sqft: 2050, quoted_at_home: 'yes', category: 'Roofing', description: 'Whole roof, one existing layer. Which one should I pick? Bayline says going over the old roof is fine.' }, files: ['1-summit-ridge-proposal', '2-bayline-estimate', '3-ortega-and-daughters-bid'].map(long) }),
+  rental: async () => ({ formData: { description: 'Six units, managed. I feel like the manager is charging me more than they should but I cannot prove it.' }, files: ['buckeye-owner-packet-dec25-nov26', 'management-agreement', 'mortgage-statement-dec-2026'].map(long) }),
+};
+const long = (n) => doc(`long/${n}.pdf`);
+const orderFor = (product, id) => (String(id).startsWith('l') && LONG[product] ? LONG : ORDERS)[product]();
 const ENGINE = { contractor: generateContractorReport, buying: generatePurchaseReport };
 
 async function call(handler, body) {
@@ -97,7 +106,7 @@ async function call(handler, body) {
   return sent;
 }
 
-async function run(product) {
+async function run(product, id0) {
   const calls = [];
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
@@ -112,7 +121,7 @@ async function run(product) {
   const out = { product, before: await gatewayBalance() };
   const t0 = Date.now();
   try {
-    const order = await ORDERS[product]();
+    const order = await orderFor(product, id0);
     const placed = await call(product === 'closing' ? closingCheck : intake, { product, email: product === 'closing' ? '' : 'trial@internal.invalid', ...order });
     out.scorecard = placed.scorecard; out.message = placed.error_message;
     out.intake_s = Math.round((Date.now() - t0) / 1000);
@@ -134,8 +143,8 @@ async function run(product) {
 
 // The control: the same model, the same inputs, none of our instructions.
 const PROMPT = "I'm about to make a decision based on these documents. What should I know, what's wrong, what will it cost me, and what should I do?";
-async function chat(product) {
-  const { files: docs = [], ...rest } = await ORDERS[product]();
+async function chat(product, id) {
+  const { files: docs = [], ...rest } = await orderFor(product, id);
   const before = await gatewayBalance(); const t0 = Date.now();
   const r = await claudeFetch('https://api.anthropic.com/v1/messages', { method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': 'unused', 'anthropic-version': '2023-06-01' },
@@ -181,14 +190,14 @@ module.exports = async function handler(req, res) {
     const o = await get(bundle);
     const shaped = o && o.report && (bundle === 'contractor' ? toGenericReportShape(o.report) : o.report);
     const pdfFile = shaped ? (await buildReportPdfBuffer(shaped, { generatedAt: 'December 27, 2026' })).toString('base64') : null;
-    return res.status(200).json({ run: o, chat: await get(`chat-${bundle}`), order: { ...(await ORDERS[bundle]()), files: undefined }, commit: process.env.VERCEL_GIT_COMMIT_SHA, pdf: pdfFile, pad: '.'.repeat(400000) });
+    return res.status(200).json({ run: o, chat: await get(`chat-${bundle}`), order: { ...(await orderFor(bundle, id)), files: undefined }, commit: process.env.VERCEL_GIT_COMMIT_SHA, pdf: pdfFile, pad: '.'.repeat(400000) });
   }
   const plain = String(start || '').replace(/^chat-/, '');
   if (!Object.hasOwn(ORDERS, plain)) return res.status(404).end();
   const { error } = await bucket.upload(at(start, id), ...bodyOf({ running: true, since: new Date().toISOString() }));
   if (error) return res.status(200).json({ refused: error.message });
   globalThis[Symbol.for('@vercel/request-context')].get().waitUntil((async () => {
-    const out = await (plain === start ? run(start) : chat(plain)).catch((err) => ({ error: String(err.stack).slice(0, 3000) }));
+    const out = await (plain === start ? run(start, id) : chat(plain, id)).catch((err) => ({ error: String(err.stack).slice(0, 3000) }));
     const [t, o] = bodyOf(out);
     const { error: e } = await bucket.upload(at(start, id), t, { ...o, upsert: true });
     console.log(`[trial] ${start} finished`, e ? e.message : '');
