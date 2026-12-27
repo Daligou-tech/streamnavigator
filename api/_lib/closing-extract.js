@@ -1027,9 +1027,8 @@ function runClosingAudit(extraction, options = {}) {
 const chargeKey = (li) =>
   `${li.category || 'other'}:${String(li.label || '').toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
 
-// "Don't know" and "no" are not the same as "yes", and only "yes" unlocks the
-// 10% bucket for shoppable services. Anything other than an explicit yes is
-// treated conservatively.
+// "Don't know" and "no" are not the same as "yes": only "yes" lets a provider
+// chosen outside the lender's list escape the 10% limit.
 function normalizeProviderListAnswer(a) {
   if (a === 'yes' || a === true) return true;
   if (a === 'no' || a === false) return false;

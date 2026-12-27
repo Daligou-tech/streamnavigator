@@ -274,8 +274,7 @@
           + '<span class="n">' + esc(c[3]) + '</span></div>';
       }).join('') + '</div>'
       + '<div class="sc-foot">Worked out in your browser from what you typed. Nothing has been '
-        + 'sent anywhere. The report reads the statements themselves, which is where the lines '
-        + 'you did not know to look for come from.</div>';
+        + 'sent anywhere.</div>';
   }
 
   // Returns true when the submission would be accepted. The same function the

@@ -11,9 +11,9 @@ const vm = require('node:vm');
 const ROOT = path.join(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
-async function load(reply) {
+async function load(reply, hidden = false) {
   const placed = [];
-  const el = () => ({ style: {}, dataset: {}, setAttribute() {}, cloneNode: () => el(), after: (n) => placed.push(n.textContent) });
+  const el = () => ({ style: {}, dataset: {}, setAttribute() {}, closest: () => (hidden ? {} : null), cloneNode: () => el(), after: (n) => placed.push(n.textContent) });
   const payBtn = { ...el(), dataset: { stripeLink: 'property-tax' } };
   let ready;
   const asked = [];
@@ -38,7 +38,7 @@ test('a closed product says so and hides its pay button', async () => {
   const { placed, payBtn, asked } = await load(() => ({ available: false }));
   assert.deepEqual(asked, ['/api/report-availability?product=property-tax']);
   assert.equal(placed.length, 2);
-  assert.ok(placed.every((t) => /isn’t available right now/.test(t)));
+  assert.ok(placed.every((t) => /no longer for sale/.test(t)));
   assert.equal(payBtn.style.display, 'none');
 });
 
@@ -48,6 +48,11 @@ test('an open product, or a check that fails, changes nothing', async () => {
     assert.equal(placed.length, 0);
     assert.equal(payBtn.style.display, undefined);
   }
+});
+
+test('a page that keeps its pay button hidden gets no notice', async () => {
+  const { placed, asked } = await load(() => ({ available: false }), true);
+  assert.deepEqual([placed, asked], [[], []]);
 });
 
 test('every page with a pay button has what the notice needs', () => {

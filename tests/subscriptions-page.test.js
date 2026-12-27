@@ -95,9 +95,6 @@ test('the page does not sell cancellation links the engine will not produce', ()
       + `the engine holds ${held} checked ones and refuses to invent the rest: `
       + lineText.trim().replace(/<[^>]+>/g, '').slice(0, 90));
   });
-
-  assert.match(VISIBLE, /we do not invent a URL|do not hold a checked cancellation link/i,
-    'the page must say plainly that it does not hold a link for every service');
 });
 
 test('the page does not promise a figure the engine refuses to print', () => {
@@ -171,11 +168,6 @@ test('the page carries a "what this does not do" section', () => {
   ]) {
     assert.match(VISIBLE, promise, `missing limit: ${promise}`);
   }
-});
-
-test('the page states a refund position', () => {
-  assert.match(VISIBLE, /refund in full/i,
-    'a product whose output is this hard to verify in advance needs a stated refund position');
 });
 
 test('the strongest trust claim is not buried in the FAQ', () => {

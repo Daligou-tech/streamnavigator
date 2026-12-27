@@ -114,12 +114,6 @@ test('the page does not sell a refresh, a re-check, or anything recurring', () =
     + `These lines promise a second look nothing performs:\n  ${offenders.join('\n  ')}`);
 });
 
-test('the page and the FAQ agree about what happens when bills change later', () => {
-  assert.match(words, /Each audit is its own \$49 report/,
-    'the FAQ states the one-time model; nothing above it may contradict that');
-  assert.match(words, /no recurring charge, nothing to cancel/i);
-});
-
 test('the no-credential model is sold, not buried', () => {
   // The single strongest thing about this product, and the old page never
   // mentioned it once.
@@ -130,22 +124,15 @@ test('the no-credential model is sold, not buried', () => {
     'it belongs above the fold, where /subscriptions puts it');
 });
 
-test('the page shows a worked example and a sample report before asking for money', () => {
-  const priceAt = visible.indexOf('id="price"');
-  const sampleAt = visible.indexOf('id="sample"');
-  const ledgerAt = visible.indexOf('class="ledger"');
-  assert.ok(sampleAt > 0, 'a sample report section must exist');
-  assert.ok(ledgerAt > 0, 'a worked example must appear in the hero');
-  assert.ok(sampleAt < priceAt, 'the sample must come before the price');
-  assert.ok(ledgerAt < priceAt, 'the example must come before the price');
-  assert.match(PAGE, /<a href="#sample">Sample report<\/a>/, 'and it must be in the nav');
+test('the page shows a worked example in the hero', () => {
+  assert.ok(visible.indexOf('class="ledger"') > 0);
+  assert.ok(visible.indexOf('class="ledger"') < visible.indexOf('id="check"'));
 });
 
-test('the free scorecard is offered before payment and runs the paid engine', () => {
+test('the scorecard is free and runs the same engine as the server', () => {
   assert.match(PAGE, /<script src="\/navigator-home-savings-engine\.js"><\/script>/,
     'the page must load the same engine the server runs');
-  assert.match(words, /free scorecard/i);
-  assert.match(words, /If we find nothing, you will know before you pay/i);
+  assert.match(words, /The scorecard is free and there is nothing to buy/);
 });
 
 test('the page carries the /closing design system, not the old shared one', () => {
@@ -175,6 +162,3 @@ test('the page asks for last year&apos;s bill, which needs no outside data', () 
   assert.match(words, /last year(?:&rsquo;|')s (?:bill|statement)/i);
 });
 
-test('the refund promise is stated where the customer decides', () => {
-  assert.match(words, /If the report misses what it promised, we refund in full/i);
-});

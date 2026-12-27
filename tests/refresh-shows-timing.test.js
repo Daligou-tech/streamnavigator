@@ -112,11 +112,56 @@ test('a service with something airing is never emailed about', () => {
 
 // ------------------------------------------------------- one email per month
 
-test('there is a hard floor of one email per service per 30 days', () => {
+test('there is a hard floor of one pause email per service per 30 days', () => {
   assert.strictEqual(MIN_DAYS_BETWEEN_EMAILS, 30, 'the email floor is not 30 days');
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'api', 'refresh-shows.js'), 'utf8');
   assert.ok(/since < MIN_DAYS_BETWEEN_EMAILS\) continue/.test(src),
     'the 30-day floor is defined but never enforced at the send site');
+});
+
+test('a pause email 25 days ago does not hold up "your show is back", and a FOX date never sends one', async () => {
+  const handler = require('../api/refresh-shows.js');
+  const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const env = {
+    CRON_SECRET: 's', SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'k', RESEND_API_KEY: 'r', RESEND_FROM_EMAIL: 'a@example.com',
+  };
+  const row = (id, service_name) => ({
+    id, user_id: '11111111-1111-4111-8111-111111111111', service_name, status: 'paused', monthly_price: 14.99,
+    last_notified_action: 'pause', last_notified_at: new Date(Date.now() - 25 * 86400000).toISOString(),
+  });
+  const show = (channel) => ({ id: 1, status: 'Running', ...channel, _embedded: { nextepisode: { airdate: day(2) } } });
+  const sent = [];
+  const saved = {};
+  const json = (body) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+  const realFetch = global.fetch;
+  const realEnv = { ...process.env };
+  Object.assign(process.env, env);
+  global.fetch = async (input, opts = {}) => {
+    const url = String(input.url || input);
+    if (opts.method === 'PATCH') {
+      const fav = url.match(/favorite_watches\?id=eq\.(\w+)/);
+      if (fav) saved[fav[1]] = JSON.parse(opts.body);
+      return json({});
+    }
+    if (url.includes('api.resend.com')) { sent.push(JSON.parse(opts.body).subject); return json({}); }
+    if (url.includes('api.tvmaze.com')) return json(show(/Severance/.test(url) ? { webChannel: { name: 'Apple TV' } } : { network: { name: 'FOX' } }));
+    if (url.includes('/tracked_subscriptions?select')) return json([row('a', 'Apple TV'), row('d', 'Disney+')]);
+    if (url.includes('/favorite_watches?select')) {
+      return json([{ id: 'f1', user_id: '11111111-1111-4111-8111-111111111111', kind: 'show', title: 'Severance', service_name: 'Apple TV' },
+        { id: 'f2', user_id: '11111111-1111-4111-8111-111111111111', kind: 'show', title: 'The Simpsons', service_name: 'Disney+' }]);
+    }
+    if (url.includes('/subscribers')) return json([{ user_id: '11111111-1111-4111-8111-111111111111', plan: 'pro' }]);
+    if (url.includes('/auth/v1/admin/users')) return json({ id: '11111111-1111-4111-8111-111111111111', email: 'b@example.com' });
+    return json([]);
+  };
+  try {
+    const res = { status() { return this; }, json() {} };
+    await handler({ headers: { authorization: 'Bearer s' } }, res);
+  } finally { global.fetch = realFetch; process.env = realEnv; }
+  assert.deepStrictEqual(sent.filter((x) => /activate|pause/.test(x)), ['StreamNavigator: time to activate Apple TV']);
+  assert.strictEqual(saved.f1.next_air_date, day(2));
+  assert.strictEqual(saved.f2.next_air_date, null);
+  assert.strictEqual(saved.f2.airs_on, 'FOX');
 });
 
 // ------------------------------------------------- one engine, not two

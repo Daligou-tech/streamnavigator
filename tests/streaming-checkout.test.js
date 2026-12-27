@@ -1,13 +1,7 @@
 // Run: node tests/streaming-checkout.test.js
 //
-// Two ways the $19.99/yr checkout would have taken money and delivered less
-// than the page promises, found on 2026-09-27 before the Payment Link existed:
-//
-//   1. api/stripe-webhook.js filed 1999 cents under the 'pro' fallback, and
-//      household invites require 'family' -- so "Everyone in the house, one
-//      price" was refused to the people who paid for it.
-//   2. /streaming's Subscribe button went straight to Stripe with no
-//      client_reference_id, which the webhook skips: charged, nothing unlocked.
+// The $19.99/yr plan stopped being sold on 2026-12-27. Nobody new can reach a
+// checkout, and the account still on the plan keeps what it paid for.
 'use strict';
 
 const fs = require('fs');
@@ -31,23 +25,16 @@ test('the $19.99/yr tier unlocks the household it promises', () => {
     'household invites no longer gate on family; revisit this test');
 });
 
-test('both pages still sell the tier as household-inclusive', () => {
-  assert(/Everyone in the house, one price/.test(read('streaming.html')), 'streaming.html promise changed');
-  assert(/Everyone in the household, one price/.test(read('dashboard.html')), 'dashboard.html promise changed');
+test('neither streaming page can start a checkout', () => {
+  for (const f of ['streaming.html', 'dashboard.html']) {
+    const page = read(f);
+    assert(!/buy\.stripe\.com|data-stripe-link|#subscribe|\$19\.99|upgrade-annual-link/.test(page), `${f} still sells the plan`);
+  }
 });
 
-test('/streaming sends a live Subscribe click through sign-in, not straight to Stripe', () => {
-  const page = read('streaming.html');
-  assert(/link\.dataset\.stripeLink === 'annual'[\s\S]{0,300}dashboard\.html#subscribe/.test(page),
-    'the annual button no longer routes to dashboard.html#subscribe');
-});
-
-test('the dashboard forwards #subscribe to the Payment Link carrying the account', () => {
-  const dash = read('dashboard.html');
-  assert(/hash === '#subscribe'[\s\S]{0,600}window\.location\.href = a\.href/.test(dash), '#subscribe handoff missing');
-  assert(/searchParams\.set\('client_reference_id', user\.id\)/.test(dash), 'upgrade link no longer carries client_reference_id');
-  assert(dash.indexOf('wireUpgradeLinks(user);') < dash.indexOf("hash === '#subscribe'"),
-    'the handoff runs before the link is tagged with the account');
+test('the account still on the plan can manage and cancel it', () => {
+  assert(/dashboard\.html#billing/.test(read('streaming.html')), 'no billing link on /streaming');
+  assert(/billing\.stripe\.com/.test(read('dashboard.html')), 'no billing portal on the dashboard');
 });
 
 console.log(`${passed}/${passed + failures.length} passed`);

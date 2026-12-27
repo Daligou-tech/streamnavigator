@@ -631,7 +631,7 @@
   function cheaperTierFor(profile, line) {
     if (profile.tiers && profile.tiers.length > 1 && isFinite(line.price) && line.price > 0
         && normalizePeriod(line.period) === 'monthly') {
-      const cheapest = profile.tiers.slice().sort((a, b) => a.price - b.price)[0];
+      const cheapest = profile.tiers.filter((t) => t.price != null).sort((a, b) => a.price - b.price)[0];
       if (cheapest && cheapest.price < line.price - 0.5) {
         return {
           priced: true,

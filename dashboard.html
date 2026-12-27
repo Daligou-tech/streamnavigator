@@ -242,10 +242,6 @@
   .dash-sidebar .upgrade-section{ margin-bottom:0; }
   .dash-sidebar .upgrade-section > h3,
   .dash-sidebar .plan-status-text{ text-align:center; max-width:none; }
-  /* Two pricing cards side by side don't fit a 280px sidebar — stack them
-     regardless of viewport width (this isn't the same as the general
-     mobile breakpoint below, which is about the whole browser window). */
-  .dash-sidebar .upgrade-grid{ grid-template-columns:1fr; }
 
   /* Celebration badge shown once a subscription is actually active — a
      circular gradient badge (same motif as the logo mark in the header)
@@ -268,8 +264,6 @@
   .btn-dark:hover{ background:#000; box-shadow:2px 2px 0 var(--ink); transform:translate(1px,1px); }
 
   .plan-status-subtext{ font-size:13px; font-weight:500; color:var(--text-dimmer); margin-bottom:0; }
-  .upgrade-grid{ display:grid; grid-template-columns:1fr 1fr; gap:18px; }
-  @media (max-width:680px){ .upgrade-grid{ grid-template-columns:1fr; } }
   /* ---- decision cards and the money panel (same components as /streaming) ---- */
   .money-panel{ background:var(--surface); border:1.5px solid var(--border-strong); border-radius:14px; padding:20px 22px; }
   .money-grid{ display:flex; flex-direction:column; gap:8px; }
@@ -312,18 +306,10 @@
   .decision-card.act-snoozed{ border-left-color:var(--text-dimmer); }
   .dc-nudge{ margin:11px 0 0; padding:9px 11px; background:var(--surface-2); border-radius:8px; font-size:12px; color:var(--text-dim); line-height:1.55; }
   @media (max-width: 640px){ .money-row{ grid-template-columns:1fr auto; } }
-  .upgrade-card{ position:relative; background:var(--surface); border:2px solid var(--ink); border-radius:var(--radius); box-shadow:var(--shadow-hard); padding:26px; display:flex; flex-direction:column; }
-  .upgrade-card.featured{ background:linear-gradient(180deg, var(--ok-tint), var(--surface) 40%); }
-  .upgrade-badge{ position:absolute; top:-13px; left:50%; transform:translateX(-50%); background:var(--yellow); color:var(--ink); font-size:11.5px; font-weight:700; padding:5px 14px; border-radius:999px; border:2px solid var(--ink); white-space:nowrap; }
-  .upgrade-card h4{ font-family:"Newsreader", Georgia, serif; font-size:1.2rem; margin-bottom:4px; }
-  .upgrade-price{ font-family:"Newsreader", Georgia, serif; font-weight:700; font-size:1.9rem; margin-bottom:14px; }
-  .upgrade-price span{ font-family:inherit; font-weight:600; font-size:0.85rem; color:var(--text-dim); }
-  .upgrade-feats{ list-style:none; padding:0; margin:0 0 20px; display:flex; flex-direction:column; gap:9px; flex:1; }
-  .upgrade-feats li{ font-size:13.5px; color:var(--text-dim); padding-left:22px; position:relative; }
-  .upgrade-feats li::before{ content:"✓"; position:absolute; left:0; top:0; color:var(--accent-2-deep); font-weight:700; }
   .upgrade-lock{ background:var(--surface-2); border:2px dashed var(--border-strong); border-radius:var(--radius); padding:18px 20px; margin:14px 0 18px; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
   .upgrade-lock p{ margin:0; font-size:13.5px; color:var(--text-dim); flex:1; min-width:220px; }
   .upgrade-lock strong{ color:var(--text); }
+  .upgrade-lock a{ text-decoration:underline; }
 
   .sub-row{ display:flex; align-items:center; gap:14px; padding:14px 0 14px 12px; border-top:1px solid var(--border); border-left:4px solid transparent; flex-wrap:wrap; transition:background .2s ease, border-color .2s ease; }
   .sub-row:first-child{ border-top:none; }
@@ -355,15 +341,6 @@
   .sub-price-alert{ font-size:14px; font-weight:700; color:var(--danger-deep); }
   .sub-price-alert.decrease{ color:var(--status-active-deep); }
   .sub-actions{ margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
-  /* Free-plan stand-in for the "Manage on site" link and the Pause/Activate
-     toggle — both are Pro actions now (see renderSubscriptions). Styled as
-     a dashed, non-interactive chip so it visually reads as "locked", not as
-     a disabled button someone might still try to click. */
-  .locked-chip{
-    display:inline-flex; align-items:center; gap:5px; padding:6px 12px; border-radius:999px;
-    font-size:12px; font-weight:700; color:var(--text-dim); background:var(--surface-2);
-    border:1.5px dashed var(--border-strong); cursor:default;
-  }
   .show-edit-row{ display:flex; align-items:center; gap:8px; padding:0 0 14px; flex-wrap:wrap; width:100%; }
   .show-edit-row input[type="text"]{ flex:1; min-width:180px; padding:9px 12px; border-radius:10px; border:2px solid var(--ink); font-family:inherit; font-size:13.5px; }
   .price-edit-row{ display:flex; align-items:center; gap:8px; padding:0 0 14px; flex-wrap:wrap; width:100%; }
@@ -478,7 +455,6 @@
     </a>
     <div class="nav-right">
       <a href="https://billing.stripe.com/p/login/7sY7sLfIMfqQcoA93WabK00" id="manage-billing-link" data-role="manage-billing" class="btn btn-ghost btn-sm" hidden>Manage Billing</a>
-      <a href="#upgrade-annual-link" id="header-upgrade-link" class="btn btn-primary btn-sm" hidden>Upgrade</a>
       <button id="logout-btn" class="btn btn-ghost btn-sm" hidden>Log out</button>
     </div>
   </nav>
@@ -571,23 +547,9 @@
             <span class="plan-celebrate-dot dot-b"></span>
             <span class="plan-celebrate-dot dot-c"></span>
           </div>
-          <h3 id="upgrade-section-heading">Upgrade your plan</h3>
+          <h3 id="upgrade-section-heading">Your account</h3>
           <p class="plan-status-text" id="current-plan-note">Checking your plan…</p>
           <a href="https://billing.stripe.com/p/login/7sY7sLfIMfqQcoA93WabK00" class="btn btn-dark" data-role="manage-billing" id="manage-billing-link-sidebar" hidden style="width:100%; justify-content:center; margin-bottom:8px;">Manage Billing</a>
-          <div class="upgrade-grid" id="upgrade-grid">
-            <div class="upgrade-card featured">
-              <h4>StreamNavigator</h4>
-              <div class="upgrade-price">$19.99<span>/yr</span></div>
-              <ul class="upgrade-feats">
-                <li>We check the TV schedule every day, for every show you follow</li>
-                <li>An email before your renewal when something is worth switching off</li>
-                <li>An email two days before a show is actually back &mdash; never on a guess</li>
-                <li>Everyone in the household, one price</li>
-                <li>Direct links to cancel, pause and resubscribe</li>
-              </ul>
-              <a href="https://buy.stripe.com/9B68wP7cgbaA4W81BuabK0n" class="btn btn-ghost" id="upgrade-annual-link" style="width:100%; justify-content:center;">Subscribe &mdash; $19.99/year &rarr;</a>
-            </div>
-          </div>
           <p class="plan-status-text plan-status-subtext" id="upgrade-grid-hidden-note" hidden>You can manage or cancel your plan any time.</p>
         </div>
       </aside>
@@ -663,8 +625,7 @@
         <p class="plan-status-text panel-text-centered">Tag a show or sport and the subscription it's on, and we'll flag right on that subscription above when it's worth activating — using real air dates for shows and typical U.S. season windows for sports.</p>
 
         <div class="upgrade-lock" id="fav-panel-locked" hidden>
-          <p><strong>Daily schedule checks and email reminders are the paid part ($19.99/year, whole household).</strong> Tag what you watch and we'll tell you right here when something is worth switching off — subscribe and we'll also email you, including the day a show finally gets a return date.</p>
-          <a href="#upgrade-annual-link" class="btn btn-ghost btn-sm" id="fav-panel-upgrade-link">See the $19.99/year plan →</a>
+          <p><strong>The paid plan is no longer for sale.</strong> The <a href="/streaming">free streaming check</a> looks up your shows and tells you what to keep and what to switch off. It needs no account.</p>
         </div>
 
         <div id="fav-panel-body">
@@ -793,8 +754,7 @@
     <div class="panel">
       <div class="analyzer" id="analyzer">
         <div class="upgrade-lock" id="analyzer-locked" hidden>
-          <p><strong>Want this checked every day instead of only when you visit?</strong> That's the paid part — $19.99/year for the whole household.</p>
-          <a href="#upgrade-annual-link" class="btn btn-ghost btn-sm">See the $19.99/year plan →</a>
+          <p><strong>Want to know what to switch off?</strong> The <a href="/streaming">free streaming check</a> looks up your shows, with no account.</p>
         </div>
 
         <div id="analyzer-body">
@@ -807,7 +767,7 @@
           <div class="analyzer-results" id="analyzer-results" hidden>
             <div class="money-panel" id="money-panel"></div>
             <div class="actions-list" id="actions-list"></div>
-            <p class="analyzer-disclaimer">Prices are published US list prices, checked by hand on <span data-catalog-verified>—</span>; your own promo or legacy rate may differ. Show dates come from <a href="https://www.tvmaze.com" target="_blank" rel="noopener noreferrer">TVmaze</a> (CC BY-SA). Sports dates are typical season windows, not a game schedule.</p>
+            <p class="analyzer-disclaimer">Plan prices are US list prices from each service's own page, last checked <span data-catalog-verified>—</span>. Where we couldn't confirm one, we don't compare it. Your own promo or legacy rate may differ. Show dates come from <a href="https://www.tvmaze.com" target="_blank" rel="noopener noreferrer">TVmaze</a> (CC BY-SA). Sports dates are typical season windows, not a game schedule.</p>
           </div>
         </div>
       </div>
@@ -868,6 +828,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="navigator-streaming-engine.js"></script>
 <script>
 (function(){
   // ---- 1. Configure your Supabase project here ----
@@ -1127,7 +1088,8 @@
   // episode" and the show's own status, and derives a real, non-fabricated
   // "currently airing" signal: an episode aired in roughly the last 10 days
   // and the show's status is still "Running" (more episodes expected).
-  async function lookupShow(query){
+  // The date is kept only if it is a date on the service it is tagged to.
+  async function lookupShow(query, serviceName){
     if (!query || !query.trim()) return null;
     try {
       const res = await fetch('https://api.tvmaze.com/singlesearch/shows?q=' + encodeURIComponent(query.trim()) + '&embed[]=nextepisode&embed[]=previousepisode');
@@ -1142,7 +1104,9 @@
         const daysSince = Math.round((today - prevDate) / 86400000);
         if (daysSince >= 0 && daysSince <= 10) currentlyAiring = true;
       }
-      return { id: data.id, name: data.name, next_air_date: airdate, currently_airing: currentlyAiring, found: true };
+      const engine = window.StreamingEngine;
+      const on = engine.confirmOn({ nextAirDate: airdate, currentlyAiring, ...engine.showHome(data) }, serviceName);
+      return { id: data.id, name: data.name, next_air_date: on.nextAirDate, currently_airing: on.currentlyAiring, airs_on: on.airsOn, found: true };
     } catch (err) {
       return null;
     }
@@ -1270,12 +1234,10 @@
     const note = document.getElementById('current-plan-note');
     const householdPanel = document.getElementById('household-panel');
     const memberSummaryPanel = document.getElementById('household-member-summary-panel');
-    const upgradeGrid = document.getElementById('upgrade-grid');
     const upgradeGridHiddenNote = document.getElementById('upgrade-grid-hidden-note');
     const upgradeHeading = document.getElementById('upgrade-section-heading');
     const planCelebrateIcon = document.getElementById('plan-celebrate-icon');
     const manageBillingSidebar = document.getElementById('manage-billing-link-sidebar');
-    const headerUpgradeLink = document.getElementById('header-upgrade-link');
     const pro = isPro();
     document.getElementById('payment-failed').hidden = !paymentFailed;
     document.getElementById('payment-failed-text').textContent = userPlan === 'free'
@@ -1287,27 +1249,21 @@
     if (analyzerLocked) analyzerLocked.hidden = pro;
     if (householdPanel) householdPanel.hidden = !isFamilyOwner;
     if (memberSummaryPanel) memberSummaryPanel.hidden = !(userPlan === 'family' && !isFamilyOwner);
-    // Once already subscribed, the pricing card no longer makes sense to
-    // show — a customer who just paid should never land back on a page
-    // still offering to sell them the thing they just bought.
-    if (upgradeGrid) upgradeGrid.hidden = pro;
     if (upgradeGridHiddenNote) upgradeGridHiddenNote.hidden = !pro;
-    if (upgradeHeading) upgradeHeading.textContent = pro ? 'Your plan' : 'Upgrade your plan';
+    if (upgradeHeading) upgradeHeading.textContent = pro ? 'Your plan' : 'Your account';
     if (planCelebrateIcon) planCelebrateIcon.hidden = !pro;
     // Only shown once we're sure this is a paid account — the button itself
     // needs no busy-state reset here since openBillingPortal() already
     // restores every [data-role="manage-billing"] element's label in its
     // own finally block. A Free account has no Stripe subscription behind
     // it, so "Manage Billing" would just send it to a portal with nothing
-    // to manage — the header swaps that slot for an upgrade link instead,
-    // same idea as the sidebar's own upgrade-grid below.
+    // to manage.
     if (manageBillingLink) manageBillingLink.hidden = !pro;
     if (manageBillingSidebar) manageBillingSidebar.hidden = !pro;
-    if (headerUpgradeLink) headerUpgradeLink.hidden = pro;
     if (note) {
       note.textContent = pro
         ? `You're on the ${userPlan === 'family' ? 'Family' : 'Pro'} plan! Real-time reminders and the plan optimizer are unlocked below.`
-        : "You're on the Free plan. Upgrade to unlock direct cancel/downgrade links, pause & resume prompts, and the plan optimizer.";
+        : "This is a free account. It keeps your list of subscriptions and what they cost. There's nothing to buy.";
     }
     // Row-level suggestion text is Pro-gated too, so re-render with the
     // current plan now applied.
@@ -1439,28 +1395,6 @@
     loadHouseholdMembers();
   });
 
-  // Stripe Payment Links can carry who's checking out via client_reference_id
-  // and prefilled_email — this is what lets the webhook match a completed
-  // checkout back to the right Supabase account. Without this, a purchase
-  // has no way to know which customer to unlock.
-  function wireUpgradeLinks(user){
-    ['upgrade-annual-link'].forEach(id => {
-      const a = document.getElementById(id);
-      if (!a) return;
-      // Until the Stripe Payment Link exists the href is a placeholder, and
-      // decorating it with a customer id would only produce a dead URL that
-      // looks real. Leave it alone.
-      if (a.getAttribute('href').indexOf('REPLACE_WITH_') === 0) return;
-      try {
-        const url = new URL(a.href);
-        url.searchParams.set('client_reference_id', user.id);
-        if (user.email) url.searchParams.set('prefilled_email', user.email);
-        a.href = url.toString();
-        a.addEventListener('click', () => { if (window.trackFunnel) window.trackFunnel('checkout'); });
-      } catch (err) { /* leave link as-is if anything's malformed */ }
-    });
-  }
-
   // ---- Favorites (shows & sports) CRUD ----
   let favoriteRows = [];
 
@@ -1511,7 +1445,7 @@
     const token = ++favShowLookupToken;
     preview.textContent = 'Checking TVmaze…';
     preview.className = 'show-preview checking';
-    const match = await lookupShow(query);
+    const match = await lookupShow(query, document.getElementById('fav-show-service').value);
     if (token !== favShowLookupToken) return; // a newer lookup started; drop this one
     if (match && match.found && match.currently_airing) {
       preview.textContent = `Matched "${match.name}" — currently airing.`;
@@ -1519,6 +1453,9 @@
     } else if (match && match.found && match.next_air_date) {
       preview.textContent = `Matched "${match.name}" — next episode ${match.next_air_date}.`;
       preview.className = 'show-preview found';
+    } else if (match && match.airs_on) {
+      preview.textContent = `Matched "${match.name}" — airs on ${match.airs_on}. We can't confirm when new episodes reach this service.`;
+      preview.className = 'show-preview none';
     } else if (match && match.found) {
       preview.textContent = `Matched "${match.name}" — no upcoming episode date yet. We'll keep checking daily.`;
       preview.className = 'show-preview none';
@@ -1546,7 +1483,7 @@
 
     const btn = document.getElementById('fav-show-add');
     btn.disabled = true; btn.textContent = 'Checking…';
-    const match = await lookupShow(title);
+    const match = await lookupShow(title, serviceName);
     btn.disabled = false; btn.textContent = 'Add show';
 
     const { error } = await client.from('favorite_watches').insert({
@@ -1557,6 +1494,7 @@
       tvmaze_show_id: match && match.found ? match.id : null,
       next_air_date: match && match.found ? match.next_air_date : null,
       currently_airing: match && match.found ? !!match.currently_airing : false,
+      airs_on: match && match.found ? match.airs_on : null,
       checked_at: new Date().toISOString()
     });
     if (error) { console.error('favorite_watches insert (show) failed:', error); showToast('Could not add that show — ' + errText(error), 8000); return; }
@@ -1600,6 +1538,7 @@
   function showMetaText(f){
     return f.currently_airing
       ? 'currently airing'
+      : f.airs_on ? `airs on ${f.airs_on}, no confirmed date on ${f.service_name}`
       : (f.next_air_date ? `next episode ${f.next_air_date}` : 'no confirmed air date yet, checking daily');
   }
   // Same idea for a sport: its real, computed season window, not a guess.
@@ -1831,7 +1770,7 @@
     // Two per-row actions are Pro/Family only: the direct "Manage on site"
     // link, and the Pause now / Activate now toggle itself. Free still sees
     // its subscriptions, status, and spend — it just can't act on them from
-    // here or get told when to; see the locked-chip fallbacks below.
+    // here or get told when to.
     const pro = isPro();
     rows.forEach(r => {
       rowsById[r.id] = r;
@@ -1928,7 +1867,7 @@
         <span class="sub-actions">
           ${pro
             ? `<a class="btn btn-ghost btn-sm" href="${manageUrlFor(r.service_name)}" target="_blank" rel="noopener">Manage on site ↗</a>`
-            : `<span class="locked-chip" title="Direct cancel and downgrade links come with the $19.99/year plan">🔒 Direct link</span>`}
+            : ''}
           <button class="btn btn-ghost btn-sm" data-action="see-shows" data-id="${r.id}">${untaggedSuggestion ? 'Tag now' : ('See shows' + (showCount ? ' (' + showCount + ')' : ''))}</button>
           <button class="btn btn-ghost btn-sm" data-action="edit-price" data-id="${r.id}">Edit price</button>
           ${realSuggestion && realSuggestion.type === 'pause'
@@ -1937,7 +1876,7 @@
           ${snoozed ? `<button class="btn btn-ghost btn-sm" data-action="unsnooze" data-id="${r.id}">Suggest again</button>` : ''}
           ${pro
             ? `<button class="btn btn-sm btn-toggle${flagged ? ' needs-attention' : ''}${flagged && toggleIsActivate ? ' toggle-activate' : ''}" data-action="toggle" data-id="${r.id}" data-status="${r.status}">${r.status === 'active' ? 'Pause now' : 'Activate now'}</button>`
-            : `<span class="locked-chip" title="Subscribe and we check the schedule daily and email you when it's time">🔔 Email me when it's time</span>`}
+            : ''}
           <button class="btn btn-ghost btn-sm" data-action="delete" data-id="${r.id}">Remove</button>
         </span>
       `;
@@ -2166,6 +2105,7 @@
     // "No, I want to keep this." Holds for 90 days unless taken back: long
     // enough to cover a couple of billing cycles, short enough that a
     // decision made about last season does not silence us forever.
+    const action = btn.dataset.action;
     if (action === 'snooze' || action === 'unsnooze') {
       let until = null;
       if (action === 'snooze') {
@@ -2373,7 +2313,7 @@
       const token = ++panelShowLookupToken;
       preview.textContent = 'Checking TVmaze…';
       preview.className = 'show-preview checking';
-      const match = await lookupShow(query);
+      const match = await lookupShow(query, row.service_name);
       if (token !== panelShowLookupToken) return;
       if (match && match.found && match.currently_airing) {
         preview.textContent = `Matched "${match.name}" — currently airing.`;
@@ -2381,6 +2321,9 @@
       } else if (match && match.found && match.next_air_date) {
         preview.textContent = `Matched "${match.name}" — next episode ${match.next_air_date}.`;
         preview.className = 'show-preview found';
+      } else if (match && match.airs_on) {
+        preview.textContent = `Matched "${match.name}" — airs on ${match.airs_on}. We can't confirm when new episodes reach this service.`;
+        preview.className = 'show-preview none';
       } else if (match && match.found) {
         preview.textContent = `Matched "${match.name}" — no upcoming episode date yet. We'll keep checking daily.`;
         preview.className = 'show-preview none';
@@ -2416,7 +2359,7 @@
       if (!user) return;
 
       addShowBtn.disabled = true; addShowBtn.textContent = 'Checking…';
-      const match = await lookupShow(title);
+      const match = await lookupShow(title, row.service_name);
       addShowBtn.disabled = false; addShowBtn.textContent = 'Add show';
 
       const { error } = await client.from('favorite_watches').insert({
@@ -2427,6 +2370,7 @@
         tvmaze_show_id: match && match.found ? match.id : null,
         next_air_date: match && match.found ? match.next_air_date : null,
         currently_airing: match && match.found ? !!match.currently_airing : false,
+        airs_on: match && match.found ? match.airs_on : null,
         checked_at: new Date().toISOString()
       });
       if (error) { console.error('favorite_watches insert (show) failed:', error); showToast('Could not add that show — ' + errText(error), 8000); return; }
@@ -2506,10 +2450,8 @@
     logoutBtn.hidden = false;
     // manage-billing-link's visibility is plan-dependent (Pro/Family only —
     // a Free account has no Stripe subscription to manage), so it's left
-    // alone here and set by applyPlanGating() once the plan is known. Same
-    // for header-upgrade-link, its Free-plan counterpart.
+    // alone here and set by applyPlanGating() once the plan is known.
     applyWelcomeName(user);
-    wireUpgradeLinks(user);
     // Claim any pending household invite before checking plan status, so a
     // member who just accepted their invite sees Family access unlock on
     // this same login instead of needing to refresh.
@@ -2524,50 +2466,12 @@
       history.replaceState(null, '', window.location.pathname + window.location.search);
       openBillingPortal();
     }
-    // /streaming's Subscribe button sends visitors here first, because only a
-    // signed-in account can put client_reference_id on the Payment Link -- and
-    // without it api/stripe-webhook.js cannot tell whose plan to unlock. Once signed in, a free account goes straight on to Stripe.
-    // Always taken, even with the hash there: a leftover would send someone back
-    // to checkout when they return from paying.
-    const subscribeIntent = takeSubscribeIntent();
-    if (window.location.hash === '#subscribe' || subscribeIntent) {
-      if (window.location.hash === '#subscribe') history.replaceState(null, '', window.location.pathname + window.location.search);
-      loadPlanOrClaim(user).then(() => {
-        const a = document.getElementById('upgrade-annual-link');
-        // A second subscription would be charged on top of the one being retried.
-        if (paymentFailed) return;
-        if (userPlan === 'free' && a && a.getAttribute('href').indexOf('REPLACE_WITH_') !== 0) {
-          window.location.href = a.href;
-        } else {
-          const s = document.getElementById('upgrade-section');
-          if (s) s.scrollIntoView();
-        }
-      });
-    }
-  }
-  // A new customer leaves this page to confirm their email, and the link in
-  // that email does not carry #subscribe back. Remembered for a day so they
-  // still land on checkout instead of a free dashboard.
-  const SUBSCRIBE_INTENT = 'sn_subscribe_intent';
-  function takeSubscribeIntent(){
-    try {
-      const at = Number(localStorage.getItem(SUBSCRIBE_INTENT));
-      localStorage.removeItem(SUBSCRIBE_INTENT);
-      return Date.now() - at < 24 * 60 * 60 * 1000;
-    } catch (err) { return false; }
   }
   function showLoggedOut(){
-    if (window.location.hash === '#subscribe') {
-      try { localStorage.setItem(SUBSCRIBE_INTENT, String(Date.now())); } catch (err) { /* private mode: #subscribe still works */ }
-      document.querySelector('.auth-tab[data-mode="signup"]').click();
-      document.getElementById('auth-msg').textContent = 'Create an account, or log in, and we’ll take you to checkout.';
-    }
     authView.hidden = false;
     dashView.hidden = true;
     logoutBtn.hidden = true;
     manageBillingLink.hidden = true;
-    const headerUpgradeLink = document.getElementById('header-upgrade-link');
-    if (headerUpgradeLink) headerUpgradeLink.hidden = true;
   }
 
   // "Welcome back, {first name}." when one's on file (set at signup, or
@@ -2643,7 +2547,6 @@
 })();
 </script>
 
-<script src="navigator-streaming-engine.js"></script>
 <script>
 /* =========================================================================
    The same optimiser the marketing site runs, pre-filled with this
@@ -2658,8 +2561,9 @@
 (function(){
   const {
     SERVICES, BUNDLES, SPORT_LABELS, CATALOG_VERIFIED,
-    analyze, manageLink, fmt,
+    analyze, manageLink, fmt, rowToSubscription, favoriteToItem, prettyDateYear,
   } = window.StreamingEngine;
+  const escapeHtml = (v) => { const d = document.createElement('div'); d.textContent = v == null ? '' : v; return d.innerHTML; };
 
   // The catalog's verification date is stamped from the engine rather than
   // typed into the markup, so a price refresh can never leave a stale "as
@@ -2727,7 +2631,7 @@
       }
     } else {
       html += '<div class="money-headline none"><span class="mh-label">Nothing to cut right now</span></div>'
-        + '<p class="money-ratio">Everything you pay for has something on it, or comes back before your next charge.</p>';
+        + '<p class="money-ratio">Nothing you track is a clear case for switching off. The reasons are below.</p>';
     }
     moneyEl.innerHTML = html;
 

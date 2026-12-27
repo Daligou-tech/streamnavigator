@@ -91,21 +91,6 @@ test('deactivating a LIVE link asks first', () => {
 
 // --------------------------------------------------- the file rewriting
 
-test('only link targets are rewritten, never the placeholder named in prose', () => {
-  // The setup comment above the pricing section says "paste that URL over
-  // REPLACE_WITH_ANNUAL_PAYMENT_LINK". Substituting there turns the
-  // instructions into nonsense that reads as if the job were still to do.
-  const site = fs.readFileSync(path.join(root, 'streaming.html'), 'utf8');
-  const total = site.split(M.PLACEHOLDER).length - 1;
-  const hrefs = M.countHrefs(site);
-  // Migrated on 2026-10-10: the link now carries the live URL, and the setup
-  // instructions that name the placeholder in prose must still be intact.
-  assert.ok(total > hrefs,
-    'this test is pointless unless streaming.html mentions the placeholder outside an href');
-  assert.strictEqual(hrefs, 0, `expected no placeholder link after migration, found ${hrefs}`);
-  assert.ok(site.includes('href="https://buy.stripe.com/'), 'the subscribe button should carry the live Payment Link');
-});
-
 test('the placeholder is replaced in every link, and nowhere else', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sn-mig-'));
   const before = {};
@@ -173,8 +158,6 @@ test('the config rewrite keeps the checker honest', () => {
 
 test('the repo is left exactly as it was by these tests', () => {
   const site = fs.readFileSync(path.join(root, 'streaming.html'), 'utf8');
-  assert.ok(site.includes(M.PLACEHOLDER) || /buy\.stripe\.com/.test(site),
-    'streaming.html has neither a placeholder nor a real link — a test left it broken');
   assert.ok(!site.includes('test_ANNUAL1999'), 'a test URL was left in streaming.html');
 });
 
