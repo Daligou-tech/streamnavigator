@@ -39,6 +39,11 @@ test('no public page links to a report that is not for sale', () => {
   }
 });
 
+// Vercel's redirects match the exact path, so /contractor/ served the old page.
+test('a slash on the end does not bring a closed page back', () => {
+  assert.equal(JSON.parse(read('vercel.json')).trailingSlash, false);
+});
+
 test('the home page says nothing is for sale', () => {
   assert.match(read('index.html'), /Nothing is for sale\./);
 });
