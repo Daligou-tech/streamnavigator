@@ -39,7 +39,8 @@ async function claudeFetch(url, init, fetchImpl = fetch) {
   headers.set('authorization', await bearer());
 
   const body = JSON.parse(init.body);
-  body.model = `anthropic/${body.model}`;
+  // The gateway writes claude-opus-5-5 as claude-opus-5.5.
+  body.model = `anthropic/${body.model.replace(/-(\d+)-(\d+)$/, '-$1.$2')}`;
   // Anthropic only: the privacy policy names who reads customer documents.
   body.providerOptions = { gateway: { only: ['anthropic'], zeroDataRetention: true } };
 
