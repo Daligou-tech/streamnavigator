@@ -388,8 +388,6 @@ Then, if the engine found duplicate coverage, one short section naming it — wi
 
 Close with a plain list of what this did not do: we did not look at their accounts, we do not know what anything will cost if they come back, some of these decisions are theirs, and acting on all of it will take them about an hour.
 
-Use key_numbers for the confirmed total, the conditional total, the monthly spend, and the number of lines reviewed — and label each so its kind is unmistakable.
-
 State plainly that this is automated analysis, not financial advice, and that we cannot cancel anything on their behalf.`,
   },
 
@@ -1504,8 +1502,9 @@ async function generateNavigatorReport(submissionId) {
               + JSON.stringify(a.overlaps, null, 1)
             : '',
           '',
-          'TOTALS — the headline savings figure is confirmedAnnual and nothing else. Never add',
-          'these together. conditionalAnnual is cycles skipped, not a year. atRiskAnnual is shown',
+          'TOTALS — for your understanding only. The headline, the summary and the key numbers are',
+          'written by our own code after you finish, so do not state any total, sum or combined',
+          'saving anywhere in the sections or the closing block. conditionalAnnual is cycles skipped, not a year. atRiskAnnual is shown',
           'and never counted. unpricedLines have no figure at all and must not be given one.',
           JSON.stringify({
             lineCount: a.lineCount,
@@ -2163,6 +2162,7 @@ Then do what you can. Work only from what is legibly present, flag anything that
     // the engine computed must be the same figure.
     if (submission.product === 'subscriptions' && subscriptionAnalysis) {
       report.subscription_analysis = subscriptionAnalysis;
+      Object.assign(report, subscriptionEngine.reportOpening(subscriptionAnalysis));
     }
 
     if (submission.product === 'insurance' && insuranceAnalysis) {

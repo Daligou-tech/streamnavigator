@@ -205,19 +205,39 @@ test('reading the bill lets a check run and PASS instead of sitting unanswered',
   assert.equal(m.bills[0].equipmentRental, false);
 });
 
-test('"24 of 24" settles paid-off without the customer remembering', () => {
-  const m = X.merge([{ kind: 'mobile', provider: 'Verizon', monthly: 120 }],
+const instalmentBill = (made, answers) => X.merge(
+  [{ kind: 'mobile', provider: 'Verizon', monthly: 120, ...answers }],
     X.normalizeExtraction({
       bills: [{
         provider: 'Verizon', service_hint: 'Wireless',
         total_due: { value: 120, confidence: 0.98 },
-        instalment_payments_made: { made: 24, total: 24, confidence: 0.94 },
+        instalment_payments_made: { made, total: 24, confidence: 0.94 },
         line_items: [
           { label: 'Unlimited Plan', amount: 70, monthly: true, confidence: 0.98 },
           { label: 'Device Payment Agreement', amount: 27.08, monthly: true, confidence: 0.97 },
         ],
       }],
     }));
+
+test('"24 of 24" is the last payment owed, so it is never counted as a saving', () => {
+  const m = instalmentBill(24);
+  const a = ENGINE.analyze({ bills: m.bills });
+  const f = a.findings.find((x) => x.checkId === 'H3');
+  assert.equal(f.amount, 0);
+  assert.match(f.why.join(' '), /last payment/);
+  assert.equal(a.totals.confirmedAnnual, 0);
+});
+
+test('an answer that the device is paid off does not override a bill that says otherwise', () => {
+  for (const made of [18, 24]) {
+    const m = instalmentBill(made, { devicePaidOff: true });
+    assert.ok(m.disagreements.some((d) => d.field === 'devicePaidOff'));
+    assert.equal(ENGINE.analyze({ bills: m.bills }).totals.confirmedAnnual, 0);
+  }
+});
+
+test('a count past the total is an overcharge, and is counted', () => {
+  const m = instalmentBill(25);
   assert.equal(m.bills[0].deviceInstalment, true);
   assert.equal(m.bills[0].devicePaidOff, true);
 
