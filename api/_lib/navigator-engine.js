@@ -31,6 +31,7 @@ const {
 const { checkClosingConsistency } = require('./report-consistency');
 const { runDocumentAudit } = require('./closing-service');
 const { buildEmails } = require('./closing-emails');
+const { todayRule } = require('./today-rule');
 const { rankFindings, Severity } = require('./closing-audit');
 const { extractRentalDocuments } = require('./rental-extract');
 const {
@@ -99,6 +100,8 @@ function maxTokensForWork(auditBlock) {
 // like this could actively mislead a paying customer.
 const HONESTY_RULES = `
 You have no live internet, database, or document-lookup access beyond what is given to you in this message — only your own general knowledge, which has a training cutoff and is not guaranteed current. Ground every specific claim in either (a) the documents/description actually provided to you, or (b) general knowledge you are genuinely confident is still accurate and not overly specific to a particular current price, program, or law. Never invent a specific real-world fact you cannot verify — a comparable property's address or sale price, the name and current dollar amount of a specific government program, a specific statute or ordinance citation, a specific current fee or interest rate — if you are not confident it is both real and currently accurate. When the task calls for that kind of specific lookup and you don't have reliable, current information, say so explicitly (use the missing_or_uncertain field) and give general, methodologically sound guidance instead — what kind of evidence to gather, what to ask, what type of authority to verify with — rather than presenting a plausible-sounding but unverified specific fact as settled. It is always better to be honestly general than confidently wrong. Never invent numbers, names, or figures that aren't in what you were given or clearly labeled as a general estimate.
+
+The customer does not know how this report is made. Never write "the engine", "the audit engine", "finding" codes or any other name for our own software; write "we" or state the fact.
 `.trim();
 
 // One shared tool schema for all 11 products. Deliberately generic (a
@@ -110,8 +113,13 @@ You have no live internet, database, or document-lookup access beyond what is gi
 const REPORT_TOOL = {
   name: 'submit_navigator_report',
   description: 'Submit the structured Navigator report for this submission.',
+  // Without strict, the model sometimes writes the rest of the report as tagged
+  // text inside one field. reportLooksContaminated() then rejects it, and on
+  // Property Tax that happened on every attempt.
+  strict: true,
   input_schema: {
     type: 'object',
+    additionalProperties: false,
     properties: {
       headline: {
         type: 'string',
@@ -130,6 +138,7 @@ const REPORT_TOOL = {
         description: 'Zero to six of the most important numbers in this report, each a short label + value pair. Omit entirely if no numbers are meaningful here, rather than inventing placeholders.',
         items: {
           type: 'object',
+          additionalProperties: false,
           properties: {
             label: { type: 'string' },
             value: { type: 'string' },
@@ -142,6 +151,7 @@ const REPORT_TOOL = {
         description: 'The body of the report, broken into labeled sections appropriate to this specific submission (e.g. what to cancel, what changed, what to ask, warning signs, what is missing, an action checklist). Use as many sections as make sense — do not force a fixed set that does not fit this submission.',
         items: {
           type: 'object',
+          additionalProperties: false,
           properties: {
             icon: { type: 'string', description: 'A single emoji representing this section.' },
             title: { type: 'string' },
@@ -306,6 +316,7 @@ Hard rules:
 - Never upgrade a severity. Reproduce the engine's language: a confirmed arithmetic error, a recoverable charge, a unit below comparable units in the same property, an unrecovered owner cost, a cost that rose against the property's own prior period, a cost above a typical range, a capital decision due, something requiring documentation, or within norms. Never say a charge is illegal or improper, never promise a refund, and never call a cost excessive unless the finding says so.
 - THE DOCUMENTS ARE ATTACHED SO YOU CAN QUOTE THEM, NOT SO YOU CAN AUDIT THEM. You will see costs in these documents that no finding mentions. That is the normal case and it needs no explanation: an expense with no finding simply does not appear in the report. Do not list it, do not total it, do not account for its absence, and do not create a section to hold it. Quote the documents only to support a finding you were given — a line label, a date, a lease term.
 - CARRY THE IMPACT KIND THROUGH, every time you state a dollar figure. "recoverable" is money that stops leaving the account once the landlord acts. "excess" is the amount above the property's own baseline. "exposure" is the total currently being borne, only part of which is addressable — an exposure figure is NEVER a saving and must never be described as one, or added into a total of savings. "unexplained" is a discrepancy, not yet money. Never total figures of different kinds together.
+- When a finding says what the property costs after the loan payments, that yearly figure goes in the first two sentences of the summary and in key_numbers. It is the question the landlord came with.
 - Distinguish hard rules from market norms exactly as the finding's evidence basis does. Arithmetic from the landlord's own documents, a comparison between units in their own building, and a standard lender threshold are things they can hold someone to. A typical range is not — it is a reason to ask a question.
 - Carry each finding's actionability through: something to act on now, something for the next renewal, a capital decision, or something needing another document.
 
@@ -380,8 +391,6 @@ Then a section for the lines the engine would not decide — the shared plans, t
 Then, if the engine found duplicate coverage, one short section naming it — without recommending which one to drop, because the engine does not know what they use each for and neither do you.
 
 Close with a plain list of what this did not do: we did not look at their accounts, we do not know what anything will cost if they come back, some of these decisions are theirs, and acting on all of it will take them about an hour.
-
-Use key_numbers for the confirmed total, the conditional total, the monthly spend, and the number of lines reviewed — and label each so its kind is unmistakable.
 
 State plainly that this is automated analysis, not financial advice, and that we cannot cancel anything on their behalf.`,
   },
@@ -1497,8 +1506,9 @@ async function generateNavigatorReport(submissionId) {
               + JSON.stringify(a.overlaps, null, 1)
             : '',
           '',
-          'TOTALS — the headline savings figure is confirmedAnnual and nothing else. Never add',
-          'these together. conditionalAnnual is cycles skipped, not a year. atRiskAnnual is shown',
+          'TOTALS — for your understanding only. The headline, the summary and the key numbers are',
+          'written by our own code after you finish, so do not state any total, sum or combined',
+          'saving anywhere in the sections or the closing block. conditionalAnnual is cycles skipped, not a year. atRiskAnnual is shown',
           'and never counted. unpricedLines have no figure at all and must not be given one.',
           JSON.stringify({
             lineCount: a.lineCount,
@@ -2033,7 +2043,7 @@ Say that plainly and early, in the summary and again in missing_or_uncertain: th
 Then do what you can. Work only from what is legibly present, flag anything that looks abnormal or above a typical range, and never state a figure you cannot point at in the documents. Do not present any of it as verified.`;
 
     const taskForThisRun = usedFallbackAnalysis ? FALLBACK_RENTAL_TASK : config.task;
-    const systemPrompt = `${taskForThisRun}\n\n${HONESTY_RULES}${auditBlock}\n\nRespond ONLY by calling the submit_navigator_report tool.`;
+    const systemPrompt = `${taskForThisRun}\n\n${HONESTY_RULES}\n\n${todayRule()}${auditBlock}\n\nRespond ONLY by calling the submit_navigator_report tool.`;
 
     // Occasionally the model's structured tool-call output gets corrupted —
     // observed in testing as a stray closing tag / parameter fragment (e.g.
@@ -2156,6 +2166,7 @@ Then do what you can. Work only from what is legibly present, flag anything that
     // the engine computed must be the same figure.
     if (submission.product === 'subscriptions' && subscriptionAnalysis) {
       report.subscription_analysis = subscriptionAnalysis;
+      Object.assign(report, subscriptionEngine.reportOpening(subscriptionAnalysis));
     }
 
     if (submission.product === 'insurance' && insuranceAnalysis) {

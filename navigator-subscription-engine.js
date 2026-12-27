@@ -322,7 +322,7 @@
   function round2(n) { return Math.round(Number(n) * 100) / 100; }
   function money(n) {
     if (n === null || n === undefined || !isFinite(n)) return null;
-    return '$' + Number(n).toFixed(2).replace(/\.00$/, '');
+    return '$' + Number(n).toFixed(2).replace(/\.00$/, '').replace(/\B(?=(\d{3})+(?!\d))/, ',');
   }
   function toDate(v) {
     if (v instanceof Date) { const d = new Date(v); d.setHours(0, 0, 0, 0); return d; }
@@ -1114,6 +1114,39 @@
      the recommendation is, the restart dates, or the cancellation links. That
      is what the paid report is.
      ---------------------------------------------------------------------- */
+  // The top of the paid report, written here rather than by the model. A model
+  // given the total once wrote "cancelling two of these confirms $779.88, with
+  // a further $24 from a downgrade" when the $24 was already inside the $779.88.
+  function reportOpening(a) {
+    const confirmed = a.decisions.filter((d) => d.saving && d.saving.kind === SavingKind.CONFIRMED && d.saving.amount > 0);
+    const byAction = Object.keys(ACTION_LABELS).map((action) => {
+      const names = a.decisions.filter((d) => d.action === action).map((d) => d.name);
+      return names.length ? `${ACTION_LABELS[action]}: ${names.join(', ')}.` : '';
+    }).filter(Boolean);
+    const total = a.totals.confirmedAnnual;
+    const summary = [`We went through all ${a.lineCount} of your subscriptions.`, ...byAction];
+    if (confirmed.length) {
+      summary.push(`Your confirmed savings are ${money(total)} a year in total: `
+        + `${confirmed.map((d) => `${d.name} ${money(d.saving.amount)}`).join(', ')}.`);
+    }
+    const keyNumbers = [
+      { label: 'Confirmed savings, in total', value: `${money(total)} a year` },
+      a.totals.conditionalAnnual > 0
+        ? { label: 'Only if you pause as described', value: money(a.totals.conditionalAnnual) } : null,
+      { label: 'You pay now', value: `${money(a.monthlySpend)} a month, ${money(a.annualSpend)} a year` },
+      { label: 'Subscriptions reviewed', value: String(a.lineCount) },
+      a.totals.reviewLines > 0 ? { label: 'Need your own decision', value: String(a.totals.reviewLines) } : null,
+      a.totals.unpricedLines > 0 ? { label: 'No figure given', value: String(a.totals.unpricedLines) } : null,
+    ].filter(Boolean);
+    return {
+      headline: confirmed.length
+        ? `You can stop paying ${money(total)} a year`
+        : scorecardHeadline(a, 0).replace(' That is worth knowing, and you found it out for free.', ''),
+      summary: summary.join(' '),
+      key_numbers: keyNumbers,
+    };
+  }
+
   function buildScorecard(analysis) {
     const a = analysis;
     const actionable = (a.counts.cancel || 0) + (a.counts.cancel_and_return || 0)
@@ -1285,7 +1318,7 @@
   return {
     CATALOG_VERIFIED, Action, ACTION_LABELS, SavingKind, CATEGORIES,
     LAST_USED, WOULD_MISS, USED_BY, TRIVIAL_MONTHLY, OVERLAP_GROUPS,
-    decide, analyze, buildScorecard, checkSufficiency, parseList,
+    decide, analyze, buildScorecard, reportOpening, checkSufficiency, parseList,
     profileFor, categoryFor, seasonOf, inSeasonMonthCount, isInSeason, nextSeasonStart,
     detectOverlap, lastUsedPhrase,
     money, round2, toDate, iso, prettyDate, annualCostOf, monthlyEquivalent, normalizePeriod,

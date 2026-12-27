@@ -516,7 +516,7 @@
       </form>
       <p class="auth-msg" id="auth-msg"></p>
       <p class="auth-note" id="forgot-password-row"><a href="#" id="forgot-password-link">Forgot password?</a></p>
-      <p class="auth-note">Passwords are hashed and stored securely by Supabase — StreamNavigator never sees or stores them in plain text.</p>
+      <p class="auth-note">Passwords are hashed and stored securely by Supabase — StreamNavigator never stores them in plain text.</p>
     </div>
   </div>
 
@@ -887,6 +887,11 @@
   }
 
   const { createClient } = supabase;
+  // Read before the client starts, because it clears the hash. Someone arriving
+  // from a reset or an invite email has no password they know yet, so they
+  // choose one before anything else opens.
+  const emailLink = new URLSearchParams(window.location.hash.slice(1));
+  let choosingPassword = ['recovery', 'invite'].includes(emailLink.get('type'));
   const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   let rowsById = {}; // populated by renderSubscriptions(); lets action handlers look up a row's full data by id
 
@@ -1692,6 +1697,16 @@
     });
   });
 
+  async function requestAccountEmail(payload){
+    const res = await fetch('/api/auth-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok || !result.ok) throw new Error(result.error || 'We could not send the email. Please try again in a few minutes.');
+  }
+
   document.getElementById('forgot-password-link').addEventListener('click', async (e) => {
     e.preventDefault();
     const email = document.getElementById('auth-email').value.trim();
@@ -1704,10 +1719,7 @@
       return;
     }
     try {
-      const { error } = await client.auth.resetPasswordForEmail(email, {
-        redirectTo: window.location.origin + '/dashboard',
-      });
-      if (error) throw error;
+      await requestAccountEmail({ action: 'recovery', email });
       msgEl.textContent = "If an account exists for that email, we've sent a password reset link.";
       msgEl.classList.add('ok');
     } catch (err) {
@@ -1730,6 +1742,7 @@
       msgEl.classList.add('ok');
       setTimeout(() => {
         document.getElementById('reset-password-view').hidden = true;
+        choosingPassword = false;
         client.auth.getSession().then(({ data: { session } }) => {
           if (session && session.user) showLoggedIn(session.user);
         });
@@ -1759,15 +1772,8 @@
         // table — it's private to this user by construction (nobody can
         // read another account's session/user object), so there's no RLS
         // policy to get right, and one fewer migration for a single field.
-        const signUpOptions = { emailRedirectTo: window.location.origin + '/dashboard' };
-        if (firstName) signUpOptions.data = { first_name: firstName };
-        const { data, error } = await client.auth.signUp({ email, password, options: signUpOptions });
-        if (error) throw error;
-        if (data.session) {
-          msgEl.textContent = "Account created! You're logged in.";
-        } else {
-          msgEl.textContent = 'Account created — check your email to confirm before logging in.';
-        }
+        await requestAccountEmail({ action: 'signup', email, password, first_name: firstName });
+        msgEl.textContent = "Almost done. Open the email we just sent you and click the link in it. If you don't see it, check your spam folder.";
         msgEl.classList.add('ok');
       } else {
         const { error } = await client.auth.signInWithPassword({ email, password });
@@ -2618,24 +2624,21 @@
     }
   });
 
-  client.auth.onAuthStateChange((_event, session) => {
-    if (_event === 'PASSWORD_RECOVERY') {
-      // Supabase lands the user back here (redirectTo above) with a
-      // temporary recovery session — show the "set a new password" form
-      // instead of silently dropping them into the dashboard on someone
-      // else's clicked link.
-      document.getElementById('auth-view').hidden = true;
-      document.getElementById('dashboard-view').hidden = true;
-      document.getElementById('reset-password-view').hidden = false;
-      return;
-    }
-    if (session && session.user) showLoggedIn(session.user);
-    else showLoggedOut();
-  });
-
+  function showView(session){
+    if (!session || !session.user) { showLoggedOut(); return; }
+    if (!choosingPassword) { showLoggedIn(session.user); return; }
+    authView.hidden = true;
+    dashView.hidden = true;
+    document.getElementById('reset-password-view').hidden = false;
+  }
+  client.auth.onAuthStateChange((_event, session) => showView(session));
   client.auth.getSession().then(({ data: { session } }) => {
-    if (session && session.user) showLoggedIn(session.user);
-    else showLoggedOut();
+    showView(session);
+    if (!session && emailLink.get('error')) {
+      const msgEl = document.getElementById('auth-msg');
+      msgEl.className = 'auth-msg error';
+      msgEl.textContent = 'That link has expired or was already used. Try logging in. If that doesn\'t work, enter your email and click "Forgot password?" for a new link.';
+    }
   });
 })();
 </script>

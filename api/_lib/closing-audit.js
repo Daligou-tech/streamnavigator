@@ -1076,6 +1076,10 @@ function analyzeTolerances(baseline, cdCharges, lenderProvidedWrittenList) {
     const cdAmt = toCents(cd.amount);
 
     if (bucket === Bucket.TEN_PCT) {
+      // A Loan Estimate can print recording fees and transfer taxes as one
+      // figure. Set against the recording fees alone it reads as a large fall,
+      // and would hide a real increase elsewhere in the same total.
+      if (cd.section === 'E' && TAX_LABEL.test(le.label || '') && !TAX_LABEL.test(cd.label || '')) continue;
       tenBase += leAmt;
       tenFinal += cdAmt;
       tenLines.push(`${cd.label}: ${toDollars(leAmt)} -> ${toDollars(cdAmt)}`);
@@ -1195,6 +1199,23 @@ function analyzeTolerances(baseline, cdCharges, lenderProvidedWrittenList) {
             'This bucket is tested in aggregate, so no single line has to look wrong for a cure to be owed.',
           recommendedAction: `Ask the lender for a cure of ${toDollars(excess)} and a corrected Closing Disclosure.`,
           askLender: true,
+          detail: { bucket: Bucket.TEN_PCT },
+        })
+      );
+    } else if (tenFinal > tenBase) {
+      // Something in this group went up. Without this the customer sees a fee
+      // rise on their own documents and a report that never mentions it.
+      findings.push(
+        finding({
+          checkId: 'TRID_TEN_PERCENT',
+          title: 'Fees tested as a group rose, but stayed within the 10% limit',
+          severity: Severity.WITHIN_NORMS,
+          evidence: EvidenceKind.HARD_STATUTE,
+          actionability: Actionability.LIKELY_LOCKED,
+          basis:
+            `12 CFR 1026.19(e)(3)(ii): the Loan Estimate total of ${usd(tenBase)} may rise to ` +
+            `${usd(allowed)}, and the Closing Disclosure total is ${usd(tenFinal)}. The limit applies ` +
+            `to the total, not to each fee. Lines: ` + tenLines.join('; '),
           detail: { bucket: Bucket.TEN_PCT },
         })
       );

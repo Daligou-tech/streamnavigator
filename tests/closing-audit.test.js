@@ -385,13 +385,27 @@ test('the 10% bucket is tested in aggregate', () => {
   assert.equal(out[0].dollarImpact, 50);
 });
 
-test('an increase inside the 10% band is not flagged', () => {
+test('an increase inside the 10% band is reported as permitted, never as a problem', () => {
   const base = le('LE1', '2026-01-05', null, null,
     { rec: { label: 'Recording fees', amount: 400, category: 'recording_fee' } });
-  assert.deepEqual(
-    analyzeTolerances(base, { rec: { label: 'Recording fees', amount: 430, category: 'recording_fee' } }, true),
-    []
-  );
+  const out = analyzeTolerances(base, { rec: { label: 'Recording fees', amount: 430, category: 'recording_fee' } }, true);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].severity, 'within_norms');
+  assert.equal(out[0].dollarImpact, null);
+  assert.match(out[0].basis, /\$440\.00/);
+});
+
+test('taxes lumped with recording fees on the Loan Estimate do not hide an increase', () => {
+  const base = le('LE1', '2026-01-05', null, null, {
+    rec: { label: 'Recording Fees and Other Taxes', amount: 2753, category: 'recording_fee' },
+    sur: { label: 'Survey Fee', amount: 475, category: 'survey', shoppable: true },
+  });
+  const out = analyzeTolerances(base, {
+    rec: { section: 'E', label: 'Recording Fees', amount: 128, category: 'recording_fee' },
+    sur: { section: 'C', label: 'Survey Fee', amount: 700, category: 'survey', shoppable: true },
+  }, true);
+  const ten = out.find((f) => f.checkId === 'TRID_TEN_PERCENT');
+  assert.equal(ten.dollarImpact, 177.5);
 });
 
 test('answering "no" to the provider-list question moves money into the zero bucket', () => {
@@ -628,7 +642,7 @@ test('the 10% bucket only aggregates matched charges', () => {
     'recording_fee:recording_fees': { label: 'Recording Fees', amount: 420, category: 'recording_fee' },
     'recording_fee:e_recording_fee': { label: 'E-Recording Fee', amount: 900, category: 'recording_fee' },
   }, true);
-  assert.equal(out.some((f) => f.checkId === 'TRID_TEN_PERCENT'), false);
+  assert.equal(out.find((f) => f.checkId === 'TRID_TEN_PERCENT').severity, 'within_norms');
   assert.equal(out.filter((f) => f.checkId === 'TRID_UNMATCHED_CHARGE').length, 1);
 });
 

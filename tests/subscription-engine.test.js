@@ -386,3 +386,27 @@ test('a restart carries a date, not a vague instruction', () => {
   }), TODAY);
   assert.ok(d.restartOn || d.actOn, 'a restart with no date is not actionable');
 });
+
+/* -------------------------------------------------- the top of the report */
+
+test('the total in the report already includes every confirmed saving', () => {
+  // A model-written summary said "$779.88, with a further $24" from Peacock.
+  // The $24 was already inside the $779.88.
+  const a = E.analyze({ lines: [
+    line({ name: 'Gym', price: 44 }),
+    line({ name: 'Hulu', price: 18.99, lastUsed: 'never' }),
+    line({ name: 'Peacock', price: 10.99, lastUsed: '2-3-months', wouldMiss: 'a-bit' }),
+  ] }, { today: TODAY });
+  assert.equal(a.totals.confirmedAnnual, 779.88);
+  const o = E.reportOpening(a);
+  assert.match(o.headline, /\$779\.88/);
+  assert.match(o.summary, /\$779\.88 a year in total: .*Peacock \$24/);
+  assert.match(o.key_numbers[0].value, /\$779\.88/);
+});
+
+test('a report with nothing to cancel still opens with a true sentence', () => {
+  const a = E.analyze({ lines: [line({ name: 'Netflix', price: 19.99, lastUsed: 'this-week', wouldMiss: 'a-lot' })] }, { today: TODAY });
+  const o = E.reportOpening(a);
+  assert.doesNotMatch(o.headline, /for free|stop paying \$/);
+  assert.match(o.summary, /Keep: Netflix/);
+});

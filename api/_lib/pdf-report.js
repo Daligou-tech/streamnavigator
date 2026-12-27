@@ -231,7 +231,9 @@ function buildReportPdfBuffer(report, meta) {
         // included directly, caught by actually rendering a sample PDF to
         // an image and looking at it rather than just checking the byte
         // count. Titles alone read perfectly fine without the icon.
-        const title = section.title || '';
+        // Two rentals can each have a "Lead paint" section.
+        const title = section.property && !String(section.title || '').includes(section.property)
+          ? `${section.property}: ${section.title || ''}` : section.title || '';
         doc.fillColor(COLORS.heading).fontSize(13).font('Helvetica-Bold').text(title, { width: 500 });
         doc.moveDown(0.25);
         (section.items || []).forEach((item) => {

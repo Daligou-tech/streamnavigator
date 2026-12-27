@@ -335,8 +335,12 @@
     return Object.assign(base, {
       why,
       exposureAnnual: exposure,
-      actOn: ends ? iso(new Date(ends.getTime() - 30 * DAY)) : null,
-      step: ends
+      // A month before the end, or today when that has gone by.
+      actOn: ends ? iso(new Date(Math.max(ends.getTime() - 30 * DAY, today.getTime()))) : null,
+      step: ends && daysBetween(today, ends) < 30
+        ? `Call now and ask what retention rate they can put you on. Say you are comparing `
+          + `providers and you mean it.`
+        : ends
         ? `Call about a month before ${prettyDate(ends)} and ask what retention rate they can `
           + `put you on. Say you are comparing providers and you mean it — this is the one `
           + `conversation on your whole bill stack with the largest number attached to it.`
@@ -346,7 +350,21 @@
   }
 
   function fH3(bill) {
-    if (bill.deviceInstalment !== true || bill.devicePaidOff !== true) return null;
+    if (bill.deviceInstalment !== true) return null;
+    if (bill.deviceLastPayment === true) {
+      return {
+        checkId: 'H3', slug: 'device-last-payment',
+        title: `The device instalment on the ${bill.provider || 'phone'} bill looks like the last one`,
+        action: Action.WATCH,
+        basis: basisFor(bill, 'instalment', 'The payment count printed on your own bill.'),
+        // Never a saving. This payment is owed, and the charge should stop by itself.
+        kind: SavingKind.AT_RISK,
+        amount: 0,
+        why: ['This looks like the last payment.'],
+        step: 'Check that it is gone from your next bill, and call if it is not.',
+      };
+    }
+    if (bill.devicePaidOff !== true) return null;
     const fee = num(bill.deviceFee);
     const base = {
       checkId: 'H3', slug: 'device-paid-off',
