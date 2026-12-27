@@ -143,6 +143,15 @@ function buildReportPdfBuffer(report, meta) {
   return new Promise((resolve, reject) => {
     try {
       const doc = new PDFDocument({ margin: 56, size: 'LETTER' });
+      // The built-in Helvetica has no glyphs for these, and prints garbage in
+      // their place: "$795.00 → $1,095.00" came out as "$795.00 !’ $1,095.00".
+      const drawText = doc.text;
+      doc.text = function text(value, ...rest) {
+        const printable = typeof value === 'string'
+          ? value.replace(/→/g, 'to').replace(/−/g, '-').replace(/≥/g, 'at least').replace(/≤/g, 'at most').replace(/≈/g, 'about')
+          : value;
+        return drawText.call(this, printable, ...rest);
+      };
       const chunks = [];
       doc.on('data', (chunk) => chunks.push(chunk));
       doc.on('end', () => resolve(Buffer.concat(chunks)));
