@@ -1524,6 +1524,19 @@ test('the audit produces a contract finding when terms are supplied', () => {
   assert.equal(f.askSettlement, true);
 });
 
+test('one seller credit printed in two places is counted once', () => {
+  const e = cleanExtraction({
+    prepaid_interest: undefined,
+    seller_credits_on_cd: [
+      { label: 'Seller Credits (Calculating Cash to Close)', amount: 7500, confidence: HI },
+      { label: 'Seller Credit (Summaries of Transactions L.05)', amount: 7500, confidence: HI },
+    ],
+  });
+  e.cash_to_close = { ...e.cash_to_close, seller_credits: { value: 7500, confidence: HI } };
+  const { findings } = runClosingAudit(e, { contractTerms: toContractTerms(rawContract()) });
+  assert.equal(byCheck(findings, 'CONTRACT_RECON')[0].dollarImpact, 5000);
+});
+
 test('correcting a figure does not resurrect a refused tolerance comparison', () => {
   // closing-corrections derived tolerance_tested from counts alone. A customer
   // correcting one unrelated figure would have flipped a mismatched Fir Bank /
