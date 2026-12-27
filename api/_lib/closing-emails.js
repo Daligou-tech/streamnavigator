@@ -61,7 +61,7 @@ function forRecipient(findings, who) {
 // severity order — the customer should lead with the strongest point.
 function renderItem(f, index) {
   // Written for the recipient already, so none of the lines below apply.
-  if (f.letterAsk) return `${index + 1}. ${f.title}\n   ${f.letterAsk}`;
+  if (f.letterAsk) return `${index + 1}. ${f.letterAsk}`;
 
   const lines = [];
   lines.push(String(index + 1) + '. ' + (f.title || 'Item to confirm'));

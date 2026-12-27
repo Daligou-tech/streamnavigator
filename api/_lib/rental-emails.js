@@ -82,7 +82,7 @@ function forRecipient(findings, who) {
 
 function renderItem(finding, index) {
   // Written for the recipient already, so none of the lines below apply.
-  if (finding.letterAsk) return `${index + 1}. ${finding.title}\n   ${finding.letterAsk}`;
+  if (finding.letterAsk) return `${index + 1}. ${finding.letterAsk}`;
 
   const lines = [`${index + 1}. ${finding.title || 'Item to confirm'}`];
 

@@ -43,6 +43,7 @@ const reviewTool = (recipients) => ({
     findings: {
       type: 'array',
       items: object({
+        repeats: strings('The title of the audit finding that already covers this problem, copied exactly, or an empty string.'),
         title: strings('What is wrong or matters, with its figure as {id} where there is one.'),
         explanation: strings('Two to four sentences to the customer: what each document says, why they conflict or matter, what it costs.'),
         importance: { type: 'string', enum: ['high', 'normal'] },
@@ -128,8 +129,9 @@ function show(value, unit) {
 }
 
 // Puts the worked-out figures into the text. A finding whose figure cannot be
-// worked out, or that quotes nothing, is left out.
-function settle(raw) {
+// worked out, that quotes nothing, or that repeats a figure the audit already
+// has, is left out.
+function settle(raw, found = []) {
   const values = new Map();
   for (const c of raw.calculations) {
     const value = calculate(c.expression);
@@ -153,13 +155,16 @@ function settle(raw) {
       continue;
     }
     const amount = values.get(f.amount_id);
+    const dollarImpact = amount && amount.unit === 'usd' ? Math.round(Math.abs(amount.value) * 100) / 100 : null;
+    const known = found.find((a) => a.title === f.repeats);
+    if (known && (dollarImpact === null || Math.abs(dollarImpact - known.dollarImpact) < 1)) continue;
     findings.push({
       checkId: 'DOCUMENT_REVIEW',
       title,
       basis,
       recommendedAction,
       importance: f.importance,
-      dollarImpact: amount && amount.unit === 'usd' ? Math.round(Math.abs(amount.value) * 100) / 100 : null,
+      dollarImpact,
       recipient: f.recipient,
       letterAsk: f.recipient === 'nobody' ? '' : ask,
       quotes: f.quotes,
@@ -195,7 +200,7 @@ async function reviewDocuments(apiKey, contentBlocks, { found, recipients }, fet
     }
     const data = await response.json();
     const call = (data.content || []).find((b) => b.type === 'tool_use');
-    if (data.stop_reason === 'tool_use' && call) return settle(call.input);
+    if (data.stop_reason === 'tool_use' && call) return settle(call.input, found);
     lastError = new Error(`Document review did not finish (${data.stop_reason})`);
   }
   throw lastError;
