@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const mailKey = process.env.RESEND_API_KEY; // only the one test alert below may use it
 delete process.env.RESEND_API_KEY; // no emails
 process.env.ANTHROPIC_API_KEY ||= 'unused-in-gateway-mode';
 
@@ -149,10 +150,21 @@ module.exports = async function handler(req, res) {
   if (process.env.VERCEL_ENV !== 'preview' || !/^[a-z0-9]{1,10}$/.test(id)) return res.status(404).end();
   const bucket = realAdmin().storage.from('navigator-uploads');
   if (req.query.alert === 'once') { // one test alert to our own mailbox, once
-    const { error } = await bucket.upload('ops/gateway-trial/alert-1.json', ...bodyOf({ at: new Date().toISOString() }));
+    const { error } = await bucket.upload('ops/gateway-trial/alert-2.json', ...bodyOf({ at: new Date().toISOString() }));
     if (error) return res.status(200).json({ refused: error.message });
-    await require('./_lib/alerts').sendFailureAlert({ submissionId: 'TEST', product: 'none', error: 'Test alert, no action needed' });
-    return res.status(200).json({ sent: true });
+    if (!mailKey) return res.status(200).json({ keyPresent: false, fromPresent: !!process.env.RESEND_FROM_EMAIL });
+    const real = globalThis.fetch; let reply = null;
+    globalThis.fetch = async (...a) => { const r = await real(...a); if (String(a[0]).includes('api.resend.com')) reply = { status: r.status, body: await r.clone().text() }; return r; };
+    process.env.RESEND_API_KEY = mailKey;
+    try { await require('./_lib/alerts').sendFailureAlert({ submissionId: 'TEST-2', product: 'none', error: 'Test alert, no action needed' }); }
+    finally { delete process.env.RESEND_API_KEY; globalThis.fetch = real; }
+    let state = null;
+    try {
+      await new Promise((r) => setTimeout(r, 8000));
+      const g = await real(`https://api.resend.com/emails/${JSON.parse(reply.body).id}`, { headers: { Authorization: `Bearer ${mailKey}` } });
+      const b = await g.json(); state = { status: g.status, last_event: b.last_event, message: b.message };
+    } catch (e) { state = e.message; }
+    return res.status(200).json({ fromDomain: String(process.env.RESEND_FROM_EMAIL || '').split('@').pop(), reply, state });
   }
   if (balance) return res.status(200).json({ balance: await gatewayBalance().catch((e) => e.message) });
   if (Object.hasOwn(ORDERS, result || '')) {
