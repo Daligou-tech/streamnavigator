@@ -11,7 +11,7 @@ const { clientIp } = require('./_lib/rate-limit');
 
 const EVENTS = ['view', 'check_started', 'check_completed', 'check_unavailable', 'checkout', 'visitor_role'];
 const ROLES = ['buyer', 'agent', 'association', 'lender', 'attorney', 'other'];
-const PATH_RE = /^\/[a-z0-9-]{0,64}$/;
+const PATH_RE = /^\/[a-z0-9-]{0,64}(\/[0-9]{5})?$/; // the second part is a Harris County ZIP page
 const TAG_RE = /^[A-Za-z0-9._-]{1,64}$/;
 const HOST_RE = /^[a-z0-9.-]{1,100}$/;
 const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;

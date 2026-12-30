@@ -1,0 +1,71 @@
+name: harris protests
+
+# Once a month, recounts the Harris County protest results from the appraisal
+# district's public files and updates /harris-county-protest-results when they
+# changed. If the download, a sanity check or a test fails, nothing is committed
+# and the live pages stay as they are. See scripts/harris-count.js.
+#
+# A year goes live from November, when the county has finished nearly all of its
+# hearings. Before that, its results would lean toward the early settlements.
+#
+# A scheduled run stays green even when it fails, because GitHub emails the
+# owner about a red one. The problem is an error annotation on the run instead.
+
+on:
+  schedule:
+    - cron: '23 9 4 * *'
+  workflow_dispatch:
+  # Proves a change against the county's real files. Commits nothing.
+  pull_request:
+    paths: [scripts/harris-*.js, data/harris-*.json, .github/workflows/harris-protests.yml]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: harris-protests-${{ github.ref }}
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: recount, check and rebuild the pages
+        id: refresh
+        continue-on-error: ${{ github.event_name == 'schedule' }}
+        run: |
+          set -euo pipefail
+          year=$(date -u +%Y)
+          if [ "$(date -u +%-m)" -lt 11 ]; then year=$((year - 1)); fi
+          args=()
+          for y in "$year" "$((year - 1))"; do
+            dir="$RUNNER_TEMP/$y"
+            mkdir -p "$dir"
+            for f in Real_acct_owner Hearing_files; do
+              # -R keeps the county's own file date, which the pages show.
+              curl --fail --silent --show-error --location --retry 3 --max-time 600 -R \
+                -o "$dir/$f.zip" "https://download.hcad.org/data/CAMA/$y/$f.zip"
+            done
+            args+=("$y=$dir")
+          done
+          node scripts/harris-count.js "${args[@]}"
+          node scripts/harris-pages.js
+          npm test
+      - name: publish what changed
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.refresh.outcome == 'success'
+        run: |
+          git add -A data/harris-protests.json harris-county-protest-results.html harris-county-protest-results sitemap.xml
+          if git diff --cached --quiet; then echo "Nothing changed."; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Harris County protest results: refresh from the county's files"
+          git push origin HEAD:main
+      - name: report a failure without an email
+        if: steps.refresh.outcome == 'failure'
+        run: echo "::error title=harris protests::The refresh failed, so the live pages were left as they were. See the log above."

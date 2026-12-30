@@ -33,7 +33,8 @@ http.createServer((req, res) => {
   // cannot read files outside the repo.
   let file = path.resolve(ROOT, '.' + (url === '/' ? '/index.html' : url));
   if (!file.startsWith(ROOT)) { res.writeHead(403).end('Forbidden'); return; }
-  if (!fs.existsSync(file) && fs.existsSync(file + '.html')) file += '.html';
+  // A page can share its name with a folder, as /harris-county-protest-results does.
+  if (!(fs.existsSync(file) && fs.statSync(file).isFile()) && fs.existsSync(file + '.html')) file += '.html';
   if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
     res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
     return;
