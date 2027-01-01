@@ -27,7 +27,7 @@ const pct = (x) => (x === null ? 'n/a' : `${(100 * x).toFixed(1)}%`);
 
 // The county writes names in capitals. Words with a digit or a slash are its own shorthand.
 const nice = (s) => s.replace(/`/g, "'").replace(/\s+/g, ' ').trim().split(' ')
-  .map((w) => (/[\d/]/.test(w) ? w : w.charAt(0) + w.slice(1).toLowerCase())).join(' ');
+  .map((w) => (/\d/.test(w) ? w : w.replace(/[A-Z][A-Z']*/gi, (p) => p.charAt(0).toUpperCase() + p.slice(1).toLowerCase()))).join(' ');
 
 /** The county's rule: May 15, or the next business day if that is a weekend. */
 function deadline(year) {
