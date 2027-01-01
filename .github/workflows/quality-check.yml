@@ -60,6 +60,8 @@ jobs:
       # Its scheduled runs stay green when they fail, so nothing else would say so.
       - name: did the last monthly Harris refresh work
         if: env.CHECK == 'pages'
+        # GitHub not answering is not a problem with the site, and must not email anyone.
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
