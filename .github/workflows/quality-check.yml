@@ -24,6 +24,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: quality-check-${{ github.event.schedule || inputs.check || github.ref }}
@@ -55,3 +56,17 @@ jobs:
             echo "::error title=quality check ($CHECK)::Problems found on the live site. They are listed in this run's log."
             if [ "$GITHUB_EVENT_NAME" = pull_request ]; then exit 1; fi
           fi
+
+      # Its scheduled runs stay green when they fail, so nothing else would say so.
+      - name: did the last monthly Harris refresh work
+        if: env.CHECK == 'pages'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions"
+          run=$(gh api "$api/workflows/harris-protests.yml/runs?event=schedule&status=completed&per_page=1" --jq '.workflow_runs[0].id // empty')
+          if [ -z "$run" ]; then echo "It has not run yet."; exit 0; fi
+          result=$(gh api "$api/runs/$run/jobs" --jq '.jobs[0] | if .conclusion != "success" then .conclusion else (.steps[] | select(.name == "report a failure without an email") | .conclusion) end')
+          # That step is skipped when the refresh worked.
+          if [ "$result" = skipped ]; then echo "It worked."; exit 0; fi
+          echo "::error title=harris protests::The last monthly refresh failed. See run $run."

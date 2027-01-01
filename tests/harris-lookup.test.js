@@ -87,6 +87,12 @@ test('neighborhood rows count protests, because they add two years together', ()
   assert.match(page, /A home protested in both years counts twice\.[\s\S]*<th>Neighborhood<\/th><th>Protests<\/th>/);
 });
 
+test('neighborhood names keep their capitals after a comma, a slash or a bracket', () => {
+  const page = read('harris-county-protest-results/77005.html');
+  assert.match(page, /West U,Mathews Pl\/Others/);
+  assert.match(page, /West U,Southeast/);
+});
+
 test('no page tells a reader to protest', () => {
   for (const text of Object.values(build(data, partner))) assert.doesNotMatch(text, /you should (protest|file)|worth protesting|your (home|chance)[^.<]*(is|are) (likely|high)/i);
 });
