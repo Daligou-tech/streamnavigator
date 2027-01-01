@@ -186,15 +186,18 @@ async function checkPages() {
   problems.push(...await scriptErrors(pages));
 
   // An empty form writes no row, and the answer says whether orders are open:
-  // 400 = open and validating, 503 = closed because reports can't be written.
+  // 400 = open and validating, 503 = closed because reports can't be written,
+  // 404 = a host that no longer takes orders at all (netlify/functions/api.mjs).
   try {
     const intake = await post('/api/navigator-intake', { product: 'home-maintenance', formData: {} });
     if (intake.status === 503) console.log('Orders are closed: the site says reports are temporarily unavailable.');
-    else if (intake.status !== 400) problems.push(`order form: an empty order got ${intake.status}, expected 400`);
-    const upload = await post('/api/navigator-upload-url', {
-      product: 'hoa', filename: 'quality-check.pdf', contentType: 'application/pdf', size: 1000,
-    });
-    if (!upload.json.ok || !upload.json.signedUrl) problems.push(`uploads: the site did not accept a PDF (${upload.status})`);
+    else if (intake.status !== 400 && intake.status !== 404) problems.push(`order form: an empty order got ${intake.status}, expected 400`);
+    if (intake.status !== 404) {
+      const upload = await post('/api/navigator-upload-url', {
+        product: 'hoa', filename: 'quality-check.pdf', contentType: 'application/pdf', size: 1000,
+      });
+      if (!upload.json.ok || !upload.json.signedUrl) problems.push(`uploads: the site did not accept a PDF (${upload.status})`);
+    }
   } catch (err) {
     problems.push('order form or uploads: the server did not answer');
   }
