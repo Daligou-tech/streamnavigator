@@ -33,6 +33,12 @@ module.exports = async function handler(req, res) {
     return;
   }
 
+  // Nobody pays now, so the site can run without a Stripe key.
+  if (!rows.length) {
+    res.status(200).json({ ok: true, considered: 0, ended: 0, errors: 0 });
+    return;
+  }
+
   const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
   const cutoff = Date.now() / 1000 - GRACE_DAYS * 86400;
   let ended = 0;

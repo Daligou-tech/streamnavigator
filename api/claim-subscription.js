@@ -41,6 +41,11 @@ module.exports = async function handler(req, res) {
       return;
     }
 
+    // Without a Stripe key nothing is for sale, so there is nothing to claim.
+    if (!process.env.STRIPE_SECRET_KEY) {
+      res.status(200).json({ ok: true, claimed: false });
+      return;
+    }
     const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
     // The list is current to the second but matches capitals exactly. Search
     // ignores capitals but can lag by a minute, so it is the second try.
