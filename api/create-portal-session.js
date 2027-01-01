@@ -29,8 +29,8 @@ module.exports = async function handler(req, res) {
   const SUPABASE_URL = process.env.SUPABASE_URL;
   const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY;
-  if (!SUPABASE_URL || !SERVICE_KEY || !STRIPE_SECRET_KEY) {
-    res.status(500).json({ ok: false, error: 'Missing SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, or STRIPE_SECRET_KEY env vars' });
+  if (!SUPABASE_URL || !SERVICE_KEY) {
+    res.status(500).json({ ok: false, error: 'Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY env vars' });
     return;
   }
 
@@ -62,6 +62,11 @@ module.exports = async function handler(req, res) {
   }
   if (!subscriberRow || !subscriberRow.stripe_customer_id) {
     res.status(404).json({ ok: false, error: "You're on the Free plan, so there's no billing account to manage yet — upgrade to Pro or Family first." });
+    return;
+  }
+
+  if (!STRIPE_SECRET_KEY) {
+    res.status(503).json({ ok: false, error: 'Online billing is closed. For help with a past plan, email hello@streamnavigator.ai.' });
     return;
   }
 
