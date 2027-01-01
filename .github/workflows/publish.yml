@@ -1,0 +1,70 @@
+name: publish
+
+# Once a week, puts everything on main live on Netlify by changing release.txt.
+# See netlify.toml for why changes are not published one by one. Run it by hand
+# for a change that cannot wait.
+#
+# Never emails anyone: a problem is an error annotation on a green run.
+
+on:
+  schedule:
+    - cron: '41 10 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+      - name: publish what changed
+        id: publish
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          site=https://www.streamnavigator.ai/release.txt
+          if ! curl -fsSI "$site" | grep -i '^x-host: netlify' >/dev/null; then echo "The site is not on Netlify, so there is nothing to do."; exit 0; fi
+          last=$(git log -1 --format=%H -- release.txt)
+          if git diff --quiet "$last" HEAD; then echo "Nothing changed since the last publish."; exit 0; fi
+          month=$(git log --since="$(date -u +%Y-%m-01T00:00:00Z)" --format=%H -- release.txt | wc -l)
+          # 10 publishes are half the free credits. By hand, a few more are allowed.
+          limit=10
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then limit=14; fi
+          if [ "$month" -ge "$limit" ]; then
+            echo "Already published $month times this month. Stopping here, because the site goes dark without credits."
+            exit 1
+          fi
+          npm ci --no-audit --no-fund
+          bash scripts/ci.sh
+          release=$(date -u +%Y-%m-%dT%H:%MZ)
+          echo "$release" > release.txt
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Publish $release" release.txt
+          git push origin HEAD:main
+          for _ in $(seq 60); do
+            sleep 15
+            if [ "$(curl -fsS "$site" || true)" = "$release" ]; then
+              echo "Live."
+              node scripts/notify-search.js $(git diff --name-only "$last" HEAD -- '*.html') || echo "::warning::The search engines were not told."
+              exit 0
+            fi
+          done
+          echo "The new version was not live after 15 minutes."
+          exit 1
+      - name: report a failure without an email
+        if: steps.publish.outcome == 'failure'
+        run: echo "::error title=publish::The weekly publish failed or did not go live. See the log above."

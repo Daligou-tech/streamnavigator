@@ -1,0 +1,16 @@
+# Each publish uses 15 of the free plan's 300 monthly credits, and the whole site
+# goes dark when they run out. So a change to main is not published by itself:
+# only a change to release.txt is, which .github/workflows/publish.yml makes once
+# a week. Previews are free.
+
+[build]
+  command = "node scripts/build-site.js"
+  publish = "dist"
+  ignore = "bash scripts/netlify-ignore.sh"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
