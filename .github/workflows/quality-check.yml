@@ -9,12 +9,12 @@ name: quality check
 
 on:
   schedule:
-    - cron: "41 */3 * * *"  # pages, prices, links, uploads
+    - cron: "41 */3 * * *"  # pages, links, redirects, database
   workflow_dispatch:
     inputs:
       check:
         type: choice
-        options: [pages, hoa]
+        options: [pages]
         default: pages
   # Proves a change to the check against the live site before it merges.
   pull_request:

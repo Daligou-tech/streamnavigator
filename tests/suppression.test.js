@@ -4,7 +4,7 @@
 // load-bearing. Apollo cannot provide it — its unsubscribe link is a tracked
 // link and link tracking is a paid feature, so on the free plan the setting
 // will not save at all and `<%unsubscribe here%>` has nothing to expand into.
-// unsubscribe.html + api/unsubscribe.js + scripts/check-suppression.js replace
+// unsubscribe.html + the database function it calls + scripts/check-suppression.js replace
 // it, and this suite guards the three ways that replacement could quietly stop
 // working:
 //
@@ -134,8 +134,8 @@ test('the address is lowercased before it is stored', () => {
 
 // ------------------------------------------------------------------ the page
 
-test('the page posts to the endpoint', () => {
-  assert(/\/api\/unsubscribe/.test(page), 'the page does not call /api/unsubscribe');
+test('the page posts to the database function', () => {
+  assert(/\/rpc\/unsubscribe'/.test(page), 'the page does not call the unsubscribe function');
   assert(/method:\s*'POST'/.test(page), 'the page does not POST');
 });
 

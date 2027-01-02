@@ -133,7 +133,6 @@ test('FM · pause-vs-cancel is stated per service', () => {
 
 test('FM · a show shifting date is picked up daily', () => {
   assert.ok(/api\.tvmaze\.com/.test(cron), 'the daily job no longer re-checks air dates');
-  assert.ok(/schedule: '0 13 \* \* \*'|"schedule": "0 13 \* \* \*"/.test(read('vercel.json')), 'the daily job is not scheduled');
 });
 
 test('FM · another person in the household is accounted for', () => {

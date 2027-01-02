@@ -6,7 +6,7 @@
   "redirects": [
     {
       "source": "/streamnavigator-landing",
-      "destination": "/streaming",
+      "destination": "/",
       "permanent": true
     },
     {
@@ -22,108 +22,92 @@
     {
       "source": "/home-maintenance",
       "destination": "/",
-      "permanent": false
+      "permanent": true
     },
     {
       "source": "/government-money",
       "destination": "/",
-      "permanent": false
+      "permanent": true
     },
     {
       "source": "/contractor",
       "destination": "/",
-      "permanent": false
+      "permanent": true
     },
     {
       "source": "/property-tax",
       "destination": "/",
-      "permanent": false
+      "permanent": true
     },
     {
       "source": "/rental",
       "destination": "/",
-      "permanent": false
+      "permanent": true
     },
     {
       "source": "/landlord",
       "destination": "/",
-      "permanent": false
+      "permanent": true
     },
     {
       "source": "/insurance",
       "destination": "/",
-      "permanent": false
+      "permanent": true
     },
     {
       "source": "/buying",
       "destination": "/",
-      "permanent": false
+      "permanent": true
     },
     {
       "source": "/hoa",
       "destination": "/condo-reserve-requirement",
-      "permanent": false
+      "permanent": true
     },
     {
       "source": "/hoa-scorecard",
       "destination": "/condo-reserve-requirement",
-      "permanent": false
+      "permanent": true
     },
     {
       "source": "/closing",
       "destination": "/",
-      "permanent": false
+      "permanent": true
     },
     {
       "source": "/closing-scorecard",
       "destination": "/",
-      "permanent": false
-    }
-  ],
-  "crons": [
-    {
-      "path": "/api/check-provider-health",
-      "schedule": "*/10 * * * *"
+      "permanent": true
     },
     {
-      "path": "/api/refresh-shows",
-      "schedule": "0 13 * * *"
+      "source": "/streaming",
+      "destination": "/",
+      "permanent": true
     },
     {
-      "path": "/api/retry-failed-buying",
-      "schedule": "*/15 * * * *"
+      "source": "/subscriptions",
+      "destination": "/",
+      "permanent": true
     },
     {
-      "path": "/api/cleanup-staging-uploads",
-      "schedule": "0 4 * * *"
+      "source": "/home-savings",
+      "destination": "/",
+      "permanent": true
     },
     {
-      "path": "/api/cleanup-expired-documents",
-      "schedule": "30 4 * * *"
+      "source": "/dashboard",
+      "destination": "/",
+      "permanent": true
     },
     {
-      "path": "/api/hoa-job",
-      "schedule": "* * * * *"
+      "source": "/contractor-report",
+      "destination": "/",
+      "permanent": true
     },
     {
-      "path": "/api/process-refunds",
-      "schedule": "*/10 * * * *"
-    },
-    {
-      "path": "/api/end-unpaid-plans",
-      "schedule": "0 12 * * *"
-    },
-    {
-      "path": "/api/generate-paid-navigator",
-      "schedule": "*/5 * * * *"
-    },
-    {
-      "path": "/api/rental-reminders",
-      "schedule": "0 14 * * *"
-    },
-    {
-      "path": "/api/landlord-reminders",
-      "schedule": "0 15 * * *"
+      "source": "/navigator-status",
+      "destination": "/",
+      "permanent": true
     }
   ],
   "headers": [

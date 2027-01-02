@@ -14,9 +14,6 @@ name: videos
 # list such as "contractor,hoa".
 
 on:
-  push:
-    branches: [main]
-    paths: ['video/**', '*.html', '.github/workflows/videos.yml']
   workflow_dispatch:
     inputs:
       pages:

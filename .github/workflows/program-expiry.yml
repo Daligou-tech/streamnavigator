@@ -5,8 +5,6 @@ name: program expiry
 # open another while that one is still open. See scripts/check-program-expiry.js.
 
 on:
-  schedule:
-    - cron: '0 14 * * 1'
   workflow_dispatch:
 
 permissions:

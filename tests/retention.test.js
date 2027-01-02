@@ -1,19 +1,7 @@
 // Run: node tests/retention.test.js
 //
-// privacy-policy.html tells customers their uploaded documents are deleted
-// after a fixed number of days. That sentence is only true while three
-// separate things stay in agreement:
-//
-//   1. the policy names a retention period,
-//   2. api/cleanup-expired-documents.js enforces that same period,
-//   3. vercel.json actually schedules it.
-//
-// Any one of them can be changed without the other two and nothing else would
-// notice. Drop the cron entry and the page keeps promising a deletion that
-// never runs — which is the state the site was in until this job was written,
-// with every Closing Disclosure ever uploaded still sitting in the bucket.
-//
-// A promise nobody enforces is the failure this suite exists to catch.
+// The job that deleted uploaded documents after 90 days. Uploads and the job's
+// schedule ended when the products closed in January 2027.
 
 'use strict';
 
@@ -28,53 +16,8 @@ function test(name, fn) {
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
 
 const root = path.join(__dirname, '..');
-const policy = fs.readFileSync(path.join(root, 'privacy-policy.html'), 'utf8');
 const job = fs.readFileSync(path.join(root, 'api', 'cleanup-expired-documents.js'), 'utf8');
 const staging = fs.readFileSync(path.join(root, 'api', 'cleanup-staging-uploads.js'), 'utf8');
-const vercel = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
-const uploadLimits = require('../api/_lib/upload-limits');
-
-const CRON_PATH = '/api/cleanup-expired-documents';
-
-// ------------------------------------------------- the three stay in agreement
-
-test('the privacy policy names a retention period in days', () => {
-  assert(/deleted automatically (\d+) days/.test(policy),
-    'privacy-policy.html no longer states a number of days for document deletion');
-});
-
-test('the job enforces exactly the period the policy promises', () => {
-  const promised = Number(/deleted automatically (\d+) days/.exec(policy)[1]);
-  const enforced = Number(/DEFAULT_RETENTION_DAYS = (\d+)/.exec(job)[1]);
-  assert(promised === enforced,
-    `policy promises ${promised} days, cleanup-expired-documents.js deletes after ${enforced}`);
-});
-
-test('the job is actually scheduled', () => {
-  const entry = (vercel.crons || []).find((c) => c.path === CRON_PATH);
-  assert(entry, `${CRON_PATH} is not in vercel.json crons — the policy promises a deletion that never runs`);
-  assert(typeof entry.schedule === 'string' && entry.schedule.trim(),
-    `${CRON_PATH} has no schedule`);
-});
-
-// Two sweeps writing to the same bucket at the same minute is not a
-// correctness problem, but it is a pointless way to discover a rate limit.
-test('the two cleanup sweeps do not run in the same minute', () => {
-  const mine = (vercel.crons || []).find((c) => c.path === CRON_PATH);
-  const other = (vercel.crons || []).find((c) => c.path === '/api/cleanup-staging-uploads');
-  if (!mine || !other) return;
-  assert(mine.schedule !== other.schedule,
-    `both cleanup jobs are scheduled at "${mine.schedule}"`);
-});
-
-// The policy also promises that an abandoned upload goes within 24 hours. That
-// one is api/cleanup-staging-uploads.js, and its TTL is a shared constant.
-test('the 24-hour claim for abandoned uploads matches STAGING_TTL_HOURS', () => {
-  assert(/deleted within 24 hours/.test(policy),
-    'privacy-policy.html no longer makes the 24-hour claim for abandoned uploads');
-  assert(uploadLimits.STAGING_TTL_HOURS === 24,
-    `policy says 24 hours, STAGING_TTL_HOURS is ${uploadLimits.STAGING_TTL_HOURS}`);
-});
 
 // --------------------------------------------------------------- the job itself
 

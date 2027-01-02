@@ -40,7 +40,7 @@ const TEST_EMAIL = 'quality-check@internal.invalid';
 const STREAMING_LINK = '9B68wP7cgbaA4W81BuabK0n';
 
 // Reached from other pages, so not in the sitemap.
-const EXTRA_PAGES = ['/dashboard', '/navigator-status', '/contractor-report'];
+const EXTRA_PAGES = ['/unsubscribe'];
 
 const dollars = (text) => (String(text || '').match(/\$\s*[\d,]+(?:\.\d+)?/g) || [])
   .map((m) => Number(m.replace(/[$,\s]/g, '')));
@@ -138,8 +138,8 @@ async function scriptErrors(pages) {
       const page = await browser.newPage();
       const errors = new Set();
       page.on('pageerror', (e) => errors.add(`script error: ${String(e.message).split('\n')[0]}`));
-      // Our own visits must not reach the API: no rows, no visitor counts.
-      await page.route('**/api/**', (route) => route.fulfill({ json: { ok: true } }));
+      // Our own visits must not reach the database: no visitor counts.
+      await page.route('**/rest/v1/**', (route) => route.fulfill({ json: { ok: true } }));
       try {
         await page.goto(SITE + p, { waitUntil: 'load', timeout: 30000 });
         await page.waitForTimeout(500);
@@ -185,21 +185,20 @@ async function checkPages() {
   problems.push(...await retiredPageProblems());
   problems.push(...await scriptErrors(pages));
 
-  // An empty form writes no row, and the answer says whether orders are open:
-  // 400 = open and validating, 503 = closed because reports can't be written,
-  // 404 = a host that no longer takes orders at all (netlify/functions/api.mjs).
+  // An invalid address writes no row. Asking also keeps the free database
+  // awake: it is paused after a week without requests.
+  const [, url, apikey] = fs.readFileSync(path.join(ROOT, 'unsubscribe.html'), 'utf8').match(/fetch\('([^']+)'[\s\S]*?apikey: '([^']+)'/);
   try {
-    const intake = await post('/api/navigator-intake', { product: 'home-maintenance', formData: {} });
-    if (intake.status === 503) console.log('Orders are closed: the site says reports are temporarily unavailable.');
-    else if (intake.status !== 400 && intake.status !== 404) problems.push(`order form: an empty order got ${intake.status}, expected 400`);
-    if (intake.status !== 404) {
-      const upload = await post('/api/navigator-upload-url', {
-        product: 'hoa', filename: 'quality-check.pdf', contentType: 'application/pdf', size: 1000,
-      });
-      if (!upload.json.ok || !upload.json.signedUrl) problems.push(`uploads: the site did not accept a PDF (${upload.status})`);
-    }
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', apikey },
+      body: JSON.stringify({ email: 'quality-check' }),
+      signal: AbortSignal.timeout(30000),
+    });
+    const answer = await r.json();
+    if (answer !== 'invalid') problems.push(`/unsubscribe: the database gave an unexpected answer (${r.status})`);
   } catch (err) {
-    problems.push('order form or uploads: the server did not answer');
+    problems.push('/unsubscribe: the database did not answer');
   }
   return { problems };
 }

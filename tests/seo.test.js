@@ -15,16 +15,18 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const fileFor = (url) => (url.slice(SITE.length + 1) || 'index') + '.html';
 const isNoindex = (html) => /<meta name="robots" content="noindex/.test(html);
 const LEGAL = ['privacy-policy.html', 'terms.html'];
+const { PUBLISHED } = require('../scripts/build-site');
 
 const pages = sitemapUrls().map((url) => ({ url, file: fileFor(url), html: read(fileFor(url)) }));
 const attr = (html, re) => (html.match(re) || [])[1];
 const titleOf = (html) => attr(html, /<title>([^<]*)<\/title>/);
 const descOf = (html) => attr(html, /<meta name="description" content="([^"]*)"/);
 
-test('every page is in the sitemap or marked noindex, never both', () => {
+// A closed page stays in the repository and is not published.
+test('every published page is in the sitemap or marked noindex, never both', () => {
   const listed = pages.map((p) => p.file);
   assert.equal(new Set(listed).size, listed.length, 'duplicate sitemap line');
-  for (const file of fs.readdirSync(ROOT).filter((f) => f.endsWith('.html'))) {
+  for (const file of PUBLISHED.filter((f) => f.endsWith('.html'))) {
     assert.notEqual(listed.includes(file), isNoindex(read(file)), `${file}: list it in sitemap.xml or mark it noindex`);
   }
 });
@@ -67,5 +69,5 @@ test('every public page is linked from another one', () => {
 });
 
 test('only public pages are submitted to search engines', () => {
-  assert.deepEqual(urlsFor(['hoa.html', 'streaming.html', 'dashboard.html', 'index.html']), [`${SITE}/`, `${SITE}/streaming`]);
+  assert.deepEqual(urlsFor(['hoa.html', 'streaming.html', 'terms.html', 'index.html']), [`${SITE}/`, `${SITE}/terms`]);
 });

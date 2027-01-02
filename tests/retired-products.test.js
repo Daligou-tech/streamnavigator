@@ -1,4 +1,4 @@
-// Retired products: off the site, while reports already sold still open.
+// Closed products: off the site, with their files kept.
 'use strict';
 
 const test = require('node:test');
@@ -25,18 +25,23 @@ for (const slug of ['home-maintenance', 'government-money']) {
   });
 }
 
-// Not for sale since 2026-12-27. The files stay, the pages redirect.
-const CLOSED = ['contractor', 'property-tax', 'rental', 'landlord', 'insurance', 'buying', 'hoa', 'hoa-scorecard', 'closing', 'closing-scorecard'];
+// The files stay, the pages redirect.
+const CLOSED = ['contractor', 'property-tax', 'rental', 'landlord', 'insurance', 'buying', 'hoa', 'hoa-scorecard', 'closing', 'closing-scorecard',
+  'streaming', 'subscriptions', 'home-savings', 'dashboard', 'contractor-report', 'navigator-status'];
 
-test('no public page links to a report that is not for sale', () => {
+test('no public page links to a closed product', () => {
   const { redirects } = JSON.parse(read('vercel.json'));
-  const internal = [...CLOSED, 'home-maintenance', 'government-money'].map((s) => `${s}.html`);
-  const visible = fs.readdirSync(ROOT).filter((f) => /\.(html|xml)$/.test(f) && !internal.includes(f));
+  const { PUBLISHED } = require('../scripts/build-site');
+  const visible = PUBLISHED.filter((f) => /\.(html|xml)$/.test(f));
   for (const slug of CLOSED) {
-    assert.ok(redirects.some((r) => r.source === `/${slug}` && r.permanent === false), slug);
+    assert.ok(redirects.some((r) => r.source === `/${slug}` && r.permanent), slug);
     const linking = visible.filter((f) => new RegExp(`(["']|streamnavigator\\.ai)/${slug}["'<#?]`).test(read(f)));
     assert.deepEqual(linking, [], slug);
   }
+});
+
+test('no job of a closed product is scheduled', () => {
+  assert.equal(JSON.parse(read('vercel.json')).crons, undefined);
 });
 
 // Vercel's redirects match the exact path, so /contractor/ served the old page.
