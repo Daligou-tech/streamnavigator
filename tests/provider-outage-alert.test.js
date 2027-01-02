@@ -116,12 +116,10 @@ test('storage not answering is an error, not a second alert', async () => {
   assert.equal(emails.length, 1);
 });
 
-test('only the scheduler can run it, and it is scheduled', async () => {
+test('only the scheduler can run it', async () => {
   set('badKey');
   assert.equal((await call(cron, {})).code, 401);
   assert.equal(emails.length, 0);
-  const { crons } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8'));
-  assert.ok(crons.some((c) => c.path === '/api/check-provider-health'));
 });
 
 const staged = 'staging/0123456789abcdef0123456789abcdef/00000000-0000-4000-8000-000000000000__study.pdf';

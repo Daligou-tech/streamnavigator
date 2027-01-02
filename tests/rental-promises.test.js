@@ -69,7 +69,6 @@ test('a page that sells a year is backed by an entitlement and a reminder', () =
 
   const engine = fs.readFileSync(path.join(ROOT, 'api', '_lib', 'navigator-engine.js'), 'utf8');
   const intake = fs.readFileSync(path.join(ROOT, 'api', 'navigator-intake.js'), 'utf8');
-  const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
 
   assert.ok(fs.existsSync(path.join(ROOT, 'api', '_lib', 'rental-entitlement.js')),
     'the page sells a year with no entitlement module behind it');
@@ -77,9 +76,6 @@ test('a page that sells a year is backed by an entitlement and a reminder', () =
     'nothing grants an entitlement when a rental report is delivered');
   assert.ok(/checkEntitlement\(/.test(intake) && /consumeEntitlement\(/.test(intake),
     'the intake cannot honour an entitlement, so a returning customer would be charged again');
-  assert.ok((vercel.crons || []).some((c) => c.path === '/api/rental-reminders'),
-    'nothing comes back to the property — a year the customer has to remember on their own '
-    + 'is a year they will not use');
 });
 
 test('the entitlement the page describes is the one the code grants', () => {

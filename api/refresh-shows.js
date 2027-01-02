@@ -77,7 +77,7 @@ module.exports = async function handler(req, res) {
   }
 
   // Vercel keeps running its jobs after the site moves to Netlify, and two runs
-  // would email a subscriber twice. See netlify/node-handler.mjs.
+  // would email a subscriber twice.
   if (process.env.VERCEL) {
     const site = await fetch('https://www.streamnavigator.ai/release.txt').catch(() => null);
     if (site && site.headers.get('x-host') === 'netlify') {

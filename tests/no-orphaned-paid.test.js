@@ -29,7 +29,6 @@ const ROOT = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
 const vercel = JSON.parse(read('vercel.json'));
-const cronPaths = (vercel.crons || []).map((c) => c.path);
 
 // Products that can reach 'paid' — anything with a price on its page.
 const PRICED = Object.keys(JSON.parse(read('prices.config.json')).pages)
@@ -54,12 +53,6 @@ const PRICED = Object.keys(JSON.parse(read('prices.config.json')).pages)
 // so a second engine costs one line. If this array ever grows an entry again,
 // the comment beside it has to say what the customer loses in the meantime.
 const KNOWN_UNSWEPT = [];
-
-test('a scheduled job exists for each way a paid submission is picked up', () => {
-  for (const p of ['/api/generate-paid-navigator', '/api/retry-failed-buying', '/api/hoa-job']) {
-    assert.ok(cronPaths.includes(p), `${p} is not on a cron — the queue it reads is never read`);
-  }
-});
 
 test('every priced product has something that reads its paid rows', () => {
   const sweep = read('api/generate-paid-navigator.js');

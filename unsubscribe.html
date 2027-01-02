@@ -95,7 +95,7 @@ footer{padding:42px 0 56px;font-size:.87rem;color:var(--ink-soft);border-top:1px
         <p class="err" id="msg" role="status" aria-live="polite" hidden></p>
       </div>
 
-      <p class="after">This removes you from outreach email only. It does not affect reports or receipts for anything you have purchased. Questions: <a href="mailto:partners@streamnavigator.ai">partners@streamnavigator.ai</a>.</p>
+      <p class="after">Questions: <a href="mailto:partners@streamnavigator.ai">partners@streamnavigator.ai</a>.</p>
     </div>
 
     <div id="done-view" hidden>
@@ -118,12 +118,12 @@ footer{padding:42px 0 56px;font-size:.87rem;color:var(--ink-soft);border-top:1px
   <div class="wrap">
     <p class="disc">StreamNavigator LLC · 478 Elden Street, #101, Herndon VA 20170. Automated analysis for informational purposes only. Not legal, tax, financial or mortgage advice.</p>
     <div class="foot-links">
-      <a href="/">All Navigators</a>
+      <a href="/">Free guides</a>
       <a href="mailto:partners@streamnavigator.ai">partners@streamnavigator.ai</a>
       <a href="/privacy-policy">Privacy Policy</a>
       <a href="/terms">Terms of Service</a>
     </div>
-    <p style="margin-top:20px">&copy; 2026 StreamNavigator LLC</p>
+    <p style="margin-top:20px">&copy; 2027 StreamNavigator LLC</p>
   </div>
 </footer>
 
@@ -171,14 +171,18 @@ footer{padding:42px 0 56px;font-size:.87rem;color:var(--ink-soft);border-top:1px
     btn.disabled = true;
     btn.textContent = 'Removing…';
 
-    fetch('/api/unsubscribe', {
+    // The key is public: it can add an address here and can't read the list.
+    fetch('https://xugqhyfdiwbbenclmpon.supabase.co/rest/v1/rpc/unsubscribe', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email, campaign: campaign || undefined }),
+      headers: { 'Content-Type': 'application/json', apikey: 'sb_publishable_rJXBUjeNaGA2iRsEZC4fxw_RoNepfbV' },
+      body: JSON.stringify({ email: email, campaign: campaign }),
     })
-      .then(function (r) { return r.json().catch(function () { return { ok: false }; }); })
-      .then(function (data) {
-        if (!data || !data.ok) throw new Error((data && data.error) || 'Something went wrong.');
+      .then(function (r) { return r.json(); })
+      .catch(function () { return ''; })
+      .then(function (answer) {
+        if (answer === 'busy') throw new Error('Too many requests right now.');
+        if (answer === 'invalid') throw new Error('That address doesn’t look right.');
+        if (answer !== 'ok') throw new Error('Something went wrong.');
         document.getElementById('done-email').textContent = email;
         document.getElementById('form-view').hidden = true;
         document.getElementById('done-view').hidden = false;
